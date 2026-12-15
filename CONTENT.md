@@ -9,19 +9,6 @@ A project holds `daukle.toml` and its sources. **No build file, no wrapper prope
 generated at the project root**, because a file you are not supposed to edit does not sit where you
 will find it.
 
-## You do not install it
-
-A release ships three platform binaries plus a **wrapper**, so a project never needs an installed
-daukle. Commit the wrapper and its pin and the first run fetches the exact version the pin names,
-verifying it against a sha256 before running it:
-
-```sh
-./daukle sync
-```
-
-That closes the bootstrap daukle otherwise has: before it, a project using daukle to avoid
-installing CMake had to install CMake to build daukle.
-
 ## Everything is pinned, and there is exactly one exception
 
 Every acquisition in the system is pinned by sha256: plugins, provisioned toolchains, dependencies.
