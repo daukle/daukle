@@ -35,8 +35,9 @@
    a committed daukle/<dir>/<file> pin file with no include line (D-201). Api 7 is
    context.resolving in generate and task callbacks (D-202). Api 8 is a translator's files. Api 9
    is the "archive-json" proof comparison (D-250). Api 10 is a migrator's `instances` result
-   (D-248). */
-#define FR_PLUGIN_API_PROVIDED 10
+   (D-248). Api 11 is every table of a manifest, daukle.parse's answer included, arriving with
+   its "on <host>" sections merged for this host (D-297). */
+#define FR_PLUGIN_API_PROVIDED 11
 
 static fr_plugin_declaration *declaration_in_progress;
 

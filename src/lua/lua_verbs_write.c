@@ -79,6 +79,14 @@ int fr_lua_verb_write(lua_State *state) {
                                  " the project has committed");
     }
 
+    if (committed && fr_lua_task_host_section() != NULL) {
+        return luaL_error(state, "daukle.write{ committed = true } is refused: %s makes this"
+                                 " toolchain differ by host, and its committed directory holds one"
+                                 " answer for all of them, so the last host to resolve would"
+                                 " overwrite the others. Resolve in a toolchain that holds no"
+                                 " section", fr_lua_task_host_section());
+    }
+
     const char *directory = committed ? fr_lua_task_generated_dir() : fr_lua_task_cwd();
     if (directory == NULL) {
         return luaL_error(state, "daukle.write has no %s directory to write into",

@@ -98,6 +98,18 @@ typedef struct {
     const struct cJSON *block;
 } fr_source;
 
+/* A toolchain instance whose settings may differ by host, and the section that says so. */
+typedef struct {
+    char *name;
+    char *section;
+} fr_section_instance;
+
+/* What the "on <host>" sections of a manifest were, kept because merging removes them. */
+typedef struct {
+    fr_section_instance *instances;
+    size_t instance_count;
+} fr_section_report;
+
 typedef struct {
     fr_project self;
     fr_source *sources;
@@ -108,6 +120,7 @@ typedef struct {
     size_t task_count;
     fr_publish_target *publishes;
     size_t publish_count;
+    fr_section_report sections;
     struct cJSON *document;
 } fr_manifest;
 

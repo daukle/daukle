@@ -32,7 +32,7 @@ static const char *merged_for(const char *text, const fr_host *host) {
     cJSON *document = read_toml(text);
     if (document == NULL) return "not toml";
     fr_error err;
-    if (fr_sections_apply(document, host, "daukle.toml", &err) != FR_OK) {
+    if (fr_sections_apply(document, host, "daukle.toml", NULL, &err) != FR_OK) {
         snprintf(answer, sizeof answer, "%s", err.message);
     } else {
         char *printed = cJSON_PrintUnformatted(document);
@@ -258,9 +258,9 @@ TEST a_second_apply_changes_nothing(void) {
                                 "flags = [\"a\"]\n"
                                 "\"on linux\".flags = [\"b\"]\n");
     fr_error err;
-    ASSERT_EQ(FR_OK, fr_sections_apply(document, &LINUX, "daukle.toml", &err));
+    ASSERT_EQ(FR_OK, fr_sections_apply(document, &LINUX, "daukle.toml", NULL, &err));
     char *once = cJSON_PrintUnformatted(document);
-    ASSERT_EQ(FR_OK, fr_sections_apply(document, &LINUX, "daukle.toml", &err));
+    ASSERT_EQ(FR_OK, fr_sections_apply(document, &LINUX, "daukle.toml", NULL, &err));
     char *twice = cJSON_PrintUnformatted(document);
     ASSERT_STR_EQ("{\"toolchains\":{\"stub\":{\"flags\":[\"a\",\"b\"]}}}", once);
     ASSERT_STR_EQ(once, twice);
@@ -288,7 +288,7 @@ TEST a_document_without_a_section_is_left_as_it_was(void) {
 TEST a_document_that_is_no_table_holds_no_section(void) {
     cJSON *document = cJSON_Parse("[{\"on windows\":{\"a\":1}}]");
     fr_error err;
-    ASSERT_EQ(FR_OK, fr_sections_apply(document, &WINDOWS, "daukle.toml", &err));
+    ASSERT_EQ(FR_OK, fr_sections_apply(document, &WINDOWS, "daukle.toml", NULL, &err));
     cJSON_Delete(document);
     PASS();
 }

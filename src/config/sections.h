@@ -8,11 +8,20 @@ struct cJSON;
 
 /* Merges every "on <host>" section that applies on host into the table holding it and removes
    them all, so no later reader knows sections exist. Everything fr_sections_check refuses is
-   refused first. A document this failed on is only good for deleting. */
+   refused first. A document this failed on is only good for deleting. report may be NULL;
+   otherwise it is empty after a failure and the caller frees it after a success. */
 int fr_sections_apply(struct cJSON *document, const fr_host *host, const char *origin,
-                      fr_error *err);
+                      fr_section_report *report, fr_error *err);
 
 /* Refuses a document whose sections are wrong on any host, whichever host this is. */
 int fr_sections_check(const struct cJSON *document, const char *origin, fr_error *err);
+
+/* Refuses a section written by code that runs after the manifest was merged. */
+int fr_sections_refuse_late(const struct cJSON *document, const char *origin, fr_error *err);
+
+/* The section that makes the toolchain instance name differ by host, or NULL when it reads
+   alike on all of them. */
+const char *fr_section_of_instance(const fr_section_report *report, const char *name);
+void fr_section_report_free(fr_section_report *report);
 
 #endif

@@ -1,5 +1,6 @@
 #include "greatest.h"
 #include "config/config_toml.h"
+#include "config/host_selector.h"
 #include "config/manifest.h"
 #include "project/region.h"
 #include "util/error.h"
@@ -500,11 +501,49 @@ TEST a_toolchain_named_migrate_is_refused(void) {
     PASS();
 }
 
+TEST a_dependency_is_merged_for_the_host_that_consumes_it(void) {
+    const char *text =
+        "{\"schema\":1,\"project\":\"forebay/dep\",\"version\":\"1.0.0\",\"modules\":{\"api\":"
+        "{\"requires\":[\"core\"],\"on windows\":{\"requires\":[\"registry\"]}},\"core\":{},"
+        "\"registry\":{}}}";
+    fr_host windows = { "windows", "x86_64" };
+    fr_host linux_host = { "linux", "x86_64" };
+    fr_error err;
+    fr_project on_windows, on_linux;
+    fr_host_set_current(&windows);
+    int windows_status = fr_project_parse(text, "forebay/dep", &on_windows, &err);
+    fr_host_set_current(&linux_host);
+    int linux_status = fr_project_parse(text, "forebay/dep", &on_linux, &err);
+    fr_host_set_current(NULL);
+    ASSERT_EQ(FR_OK, windows_status);
+    ASSERT_EQ(FR_OK, linux_status);
+    size_t windows_requires = fr_project_module(&on_windows, "api")->requires_count;
+    size_t linux_requires = fr_project_module(&on_linux, "api")->requires_count;
+    fr_project_free(&on_windows);
+    fr_project_free(&on_linux);
+    ASSERT_EQ((size_t) 2, windows_requires);
+    ASSERT_EQ((size_t) 1, linux_requires);
+    PASS();
+}
+
+TEST a_wrong_section_of_a_dependency_names_the_dependency(void) {
+    const char *text = "{\"schema\":1,\"project\":\"forebay/dep\",\"version\":\"1.0.0\","
+                       "\"modules\":{\"api\":{\"on windos\":{}}}}";
+    fr_error err;
+    fr_project project;
+    ASSERT_EQ(FR_ERR, fr_project_parse(text, "forebay/dep", &project, &err));
+    ASSERT(strstr(err.message, "forebay/dep") != NULL);
+    ASSERT(strstr(err.message, "\"windos\"") != NULL);
+    PASS();
+}
+
 GREATEST_MAIN_DEFS();
 
 int main(int argc, char **argv) {
     GREATEST_MAIN_BEGIN();
     RUN_TEST(reads_a_producer);
+    RUN_TEST(a_dependency_is_merged_for_the_host_that_consumes_it);
+    RUN_TEST(a_wrong_section_of_a_dependency_names_the_dependency);
     RUN_TEST(finds_a_module_and_its_requires);
     RUN_TEST(leaves_an_absent_plugin_block_null);
     RUN_TEST(returns_null_for_an_unknown_module);

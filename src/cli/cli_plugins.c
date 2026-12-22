@@ -2,10 +2,10 @@
 
 #include "config/config.h"
 #include "config/config_lua.h"
+#include "config/sections.h"
 #include "plugin/plugins.h"
 #include "plugin/registry.h"
 #include "plugin/resolvers.h"
-#include "project/region.h"
 #include "project/sync.h"
 
 #include "cJSON.h"
@@ -50,13 +50,12 @@ static int read_manifest_plugins(const char *manifest_path, const char *base_dir
     const fr_config_plugin *plugin = fr_config_plugin_for(registry, manifest_path, err);
     if (plugin == NULL) return FR_ERR;
 
-    char *text = NULL;
-    if (fr_file_read_text(manifest_path, &text, err) != FR_OK) return FR_ERR;
-
-    int status = plugin->load(plugin->state, text, manifest_path, base_dir, registry, NULL,
-                              &out->document, err);
-    free(text);
-    if (status != FR_OK) return FR_ERR;
+    fr_section_report sections;
+    if (fr_config_read_document(plugin, manifest_path, base_dir, registry, &out->document,
+                                &sections, err) != FR_OK) {
+        return FR_ERR;
+    }
+    fr_section_report_free(&sections);
 
     if (fr_resolvers_parse(out->document, &out->resolvers, &out->resolver_count, err) != FR_OK
         || fr_plugins_parse(out->document, out->resolvers, out->resolver_count, &out->entries,

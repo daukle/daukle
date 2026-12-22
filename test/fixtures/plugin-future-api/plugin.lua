@@ -1,1 +1,1 @@
-daukle.plugin{ api = 11, uses = {} }
+daukle.plugin{ api = 12, uses = {} }

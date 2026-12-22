@@ -25,7 +25,8 @@ set(CORE_FILES
     migrate/detect.c migrate/detect.h migrate/detect_claims.c migrate/detect_internal.h migrate/detect_walk.c
     config/toml_write.c config/toml_write.h
     config/host_selector.c config/host_selector.h config/sections.c config/sections.h
-    config/sections_collect.c config/sections_merge.c config/sections_internal.h
+    config/sections_collect.c config/sections_merge.c config/sections_report.c
+    config/sections_internal.h
     migrate/result.c migrate/result.h migrate/result_check.c migrate/merge.c migrate/merge.h
     migrate/proof.c migrate/proof.h migrate/proof_archive.c migrate/proof_internal.h
     migrate/migrate.c migrate/migrate.h migrate/migrate_internal.h migrate/migrate_sessions.c

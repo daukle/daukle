@@ -1,0 +1,21 @@
+schema = 1
+project = "daukle/host-sections"
+version = "1.0.0"
+
+[modules]
+
+[plugins]
+probe = "./plugin"
+
+[toolchains.probe]
+mode = "shared"
+"on windows".mode = "windows"
+
+[toolchains.probe.scripts]
+build = "one"
+
+[toolchains.probe.scripts."on windows"]
+sign = "two"
+
+[toolchains.probe.scripts."on linux, macos"]
+strip = "three"

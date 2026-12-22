@@ -1,6 +1,7 @@
 #include "project/tasks.h"
 
 #include "config/config_lua.h"
+#include "config/sections.h"
 #include "plugin/resolve.h"
 #include "project/derived.h"
 #include "project/task_command.h"
@@ -85,6 +86,8 @@ static int run_node(const fr_task_node *node, const fr_session *session, fr_erro
     context.root = root;
     context.derived_dir_relative = derived_dir_relative;
     context.generated_dir_relative = generated_dir_relative;
+    context.host_section = fr_section_of_instance(&session->manifest.sections,
+                                                  node->toolchain->name);
     context.resolved = resolved;
     context.resolved_count = resolved_count;
     context.modules = session->manifest.self.modules;

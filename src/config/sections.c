@@ -7,6 +7,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static int out_of_memory(const char *origin, fr_error *err) {
     fr_error_set(err, "out of memory reading the sections of \"%s\"", origin);
@@ -103,12 +104,32 @@ int fr_sections_check(const cJSON *document, const char *origin, fr_error *err) 
     return count == 0 ? FR_OK : check_every_host(document, origin, err);
 }
 
+static int describe_into(const fr_section_list *sections, const cJSON *document,
+                         const char *origin, fr_section_report *report, fr_error *err) {
+    if (report == NULL || fr_sections_describe(sections, document, report) == FR_OK) return FR_OK;
+    return out_of_memory(origin, err);
+}
+
 int fr_sections_apply(cJSON *document, const fr_host *host, const char *origin,
-                      fr_error *err) {
+                      fr_section_report *report, fr_error *err) {
+    if (report != NULL) memset(report, 0, sizeof *report);
     if (fr_sections_check(document, origin, err) != FR_OK) return FR_ERR;
     fr_section_list sections;
     if (fr_sections_collect(document, origin, &sections, err) != FR_OK) return FR_ERR;
-    int status = fr_sections_merge(&sections, host, origin, err);
+    int status = describe_into(&sections, document, origin, report, err);
+    if (status == FR_OK) status = fr_sections_merge(&sections, host, origin, err);
+    if (status != FR_OK && report != NULL) fr_section_report_free(report);
     fr_section_list_free(&sections);
     return status;
+}
+
+int fr_sections_refuse_late(const cJSON *document, const char *origin, fr_error *err) {
+    fr_section_list sections;
+    if (fr_sections_collect((cJSON *) document, origin, &sections, err) != FR_OK) return FR_ERR;
+    if (sections.count == 0) return FR_OK;
+    fr_error_set(err, "\"%s\": \"%s\" in %s was written by a script, and a section is read only"
+                      " from a manifest that is data: ask daukle.host in the script instead",
+                 origin, sections.items[0].table->string, sections.items[0].place);
+    fr_section_list_free(&sections);
+    return FR_ERR;
 }

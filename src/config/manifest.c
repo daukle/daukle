@@ -2,6 +2,7 @@
 #include "config/manifest_internal.h"
 
 #include "config/jsonx.h"
+#include "config/sections.h"
 #include "plugin/plugins.h"
 #include "util/error.h"
 
@@ -155,6 +156,12 @@ int fr_project_parse(const char *text, const char *origin, fr_project *out, fr_e
         return FR_ERR;
     }
 
+    fr_host host = fr_host_current();
+    if (fr_sections_apply(root, &host, origin, NULL, err) != FR_OK) {
+        cJSON_Delete(root);
+        return FR_ERR;
+    }
+
     if (fr_manifest_project_from_json(root, origin, out, err) != FR_OK) {
         fr_project_free(out);
         cJSON_Delete(root);
@@ -230,6 +237,7 @@ void fr_manifest_free(fr_manifest *manifest) {
     manifest->publish_count = 0;
     manifest->tasks = NULL;
     manifest->task_count = 0;
+    fr_section_report_free(&manifest->sections);
     cJSON_Delete(manifest->document);
     manifest->document = NULL;
 }

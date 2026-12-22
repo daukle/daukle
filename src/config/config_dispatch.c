@@ -218,6 +218,16 @@ void fr_lua_set_task_generated_dir(const char *directory) {
     task_generated_dir = directory;
 }
 
+static const char *task_host_section;
+
+const char *fr_lua_task_host_section(void) {
+    return task_host_section;
+}
+
+void fr_lua_set_task_host_section(const char *section) {
+    task_host_section = section;
+}
+
 void fr_lua_set_task_cwd(const char *directory) {
     task_cwd = directory;
 }
@@ -351,6 +361,7 @@ int fr_lua_dispatch_task_run(void *state, const fr_task_run_context *context, fr
     int top = lua_gettop(fr_lua_runtime_state());
     lua_task_context *outer_context = task_context;
     const char *outer_cwd = task_cwd, *outer_generated_dir = task_generated_dir;
+    const char *outer_host_section = task_host_section;
     const char *const *outer_env;
     size_t outer_env_count;
     fr_lua_verbs_declared_env(&outer_env, &outer_env_count);
@@ -361,10 +372,12 @@ int fr_lua_dispatch_task_run(void *state, const fr_task_run_context *context, fr
         ((const fr_lua_plugin_slot *) state)->env_count);
     fr_lua_set_task_cwd(context->derived_dir_relative);
     fr_lua_set_task_generated_dir(context->generated_dir_relative);
+    fr_lua_set_task_host_section(context->host_section);
     lua_pushcfunction(fr_lua_runtime_state(), protected_task_run);
     fr_lua_enter_task_dispatch();
     int status = lua_pcall(fr_lua_runtime_state(), 0, 0, 0);
     fr_lua_leave_task_dispatch();
+    fr_lua_set_task_host_section(outer_host_section);
     fr_lua_set_task_generated_dir(outer_generated_dir);
     fr_lua_set_task_cwd(outer_cwd);
     task_context = outer_context;

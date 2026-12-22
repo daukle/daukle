@@ -1,9 +1,11 @@
 #include "lua/lua_verbs_internal.h"
 
 #include "cache/cache.h"
+#include "config/config.h"
 #include "config/config_lua.h"
 #include "config/jsonedit.h"
 #include "config/jsonx.h"
+#include "config/sections.h"
 #include "lua/lua_sandbox.h"
 #include "lua/luax.h"
 #include "net/http.h"
@@ -386,6 +388,12 @@ int fr_lua_verb_parse(lua_State *state) {
     cJSON *document = NULL;
     fr_error err;
     if (plugin->load(plugin->state, text, file_name, ".", registry, NULL, &document, &err) != FR_OK) {
+        return luaL_error(state, "%s", err.message);
+    }
+    fr_host host = fr_host_current();
+    if (fr_config_names_a_manifest(plugin, file_name)
+        && fr_sections_apply(document, &host, file_name, NULL, &err) != FR_OK) {
+        cJSON_Delete(document);
         return luaL_error(state, "%s", err.message);
     }
 

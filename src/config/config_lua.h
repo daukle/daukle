@@ -129,6 +129,10 @@ void fr_lua_set_task_cwd(const char *directory);
 const char *fr_lua_task_generated_dir(void);
 void fr_lua_set_task_generated_dir(const char *directory);
 
+/* The section that makes the running task's toolchain differ by host, or NULL. */
+const char *fr_lua_task_host_section(void);
+void fr_lua_set_task_host_section(const char *section);
+
 /* Runs another task of the project, with what it depends on, inside the task run in progress.
    The task layer registers it for the length of a run, so daukle.run_task reaches the plan
    without this layer including it; NULL outside a run. */

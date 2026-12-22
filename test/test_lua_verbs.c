@@ -2,6 +2,7 @@
 
 #include "cache/cache.h"
 #include "config/config_lua.h"
+#include "config/host_selector.h"
 #include "lua/lua_verbs.h"
 #include "lua/luax.h"
 #include "net/http.h"
@@ -1727,6 +1728,77 @@ TEST json_parse_reads_what_parse_now_refuses(void) {
     lua_settop(state, 0);
     fr_registry_destroy(registry);
     fr_lua_runtime_shutdown();
+    PASS();
+}
+
+#define SECTIONED "[toolchains.stub]\\nmode = \"base\"\\n\"on linux\".mode = \"linux\"\\n"
+
+/* The chunk's global answer, or its error, with every host question answered as linux. */
+static const char *answer_on_linux(const char *chunk) {
+    static char answer[512];
+    fr_host linux_host = { "linux", "x86_64" };
+    fr_error err;
+    fr_registry *registry = NULL;
+    snprintf(answer, sizeof answer, "no runtime");
+    fr_host_set_current(&linux_host);
+    if (fr_build_registry(&registry, &err) == FR_OK &&
+        fr_lua_runtime_begin(".", registry, &err) == FR_OK) {
+        lua_State *state = fr_lua_runtime_state();
+        const char *verbs[] = { "parse", "cache" };
+        if (fr_lua_verbs_push_env(state, verbs, 2, &err) == FR_OK) {
+            int env = lua_gettop(state);
+            int status = fr_lua_run_in_env(state, chunk, "=t", env, &err);
+            lua_getfield(state, env, "answer");
+            const char *text = status == FR_OK ? lua_tostring(state, -1) : err.message;
+            snprintf(answer, sizeof answer, "%s", text == NULL ? "nil" : text);
+        }
+        lua_settop(state, 0);
+    }
+    fr_host_set_current(NULL);
+    fr_registry_destroy(registry);
+    fr_lua_runtime_shutdown();
+    return answer;
+}
+
+TEST parse_merges_a_manifest_and_leaves_any_other_toml_as_written(void) {
+    ASSERT_STR_EQ("linux", answer_on_linux(
+        "answer = daukle.parse('" SECTIONED "', 'vendor/dep/daukle.toml').toolchains.stub.mode"));
+    ASSERT_STR_EQ("nil", answer_on_linux(
+        "answer = daukle.parse('" SECTIONED "', 'daukle.toml').toolchains.stub['on linux']"));
+    ASSERT_STR_EQ("1.0", answer_on_linux(
+        "answer = daukle.parse('[versions]\\n\"on x\" = \"1.0\"\\n', 'libs.versions.toml')"
+        ".versions['on x']"));
+    PASS();
+}
+
+TEST parse_refuses_a_wrong_section_of_a_manifest(void) {
+    static char message[512];
+    snprintf(message, sizeof message, "%s", answer_on_linux(
+        "daukle.parse('[toolchains.stub]\\n\"on windos\".mode = 1\\n', 'daukle.toml')"));
+    ASSERTm(message, strstr(message, "\"windos\"") != NULL);
+    PASS();
+}
+
+TEST a_cached_manifest_keeps_its_sections(void) {
+    char project[128];
+    char chunk[512];
+    fr_error err;
+    fr_cache_set_enabled(1);
+    cache_test_project(project, sizeof project);
+    snprintf(chunk, sizeof chunk,
+             "local text = daukle.cache('%s', '1.0.0', 'daukle.toml', function()\n"
+             "  return '" SECTIONED "'\nend)\n"
+             "answer = daukle.parse(text, 'daukle.toml').toolchains.stub.mode", project);
+    static char answer[64];
+    snprintf(answer, sizeof answer, "%s", answer_on_linux(chunk));
+    char *cached = NULL;
+    int status = fr_cache_read(project, "1.0.0", "daukle.toml", &cached, &err);
+    int kept = cached != NULL && strstr(cached, "\"on linux\".mode") != NULL;
+    free(cached);
+    remove_cache_entry(project, "1.0.0", "daukle.toml");
+    ASSERT_STR_EQ("linux", answer);
+    ASSERT_EQ(FR_OK, status);
+    ASSERT(kept);
     PASS();
 }
 
@@ -3808,6 +3880,9 @@ int main(int argc, char **argv) {
     RUN_TEST(json_parse_names_where_the_json_stops);
     RUN_TEST(json_parse_reads_what_parse_now_refuses);
     RUN_TEST(parse_reads_toml_through_the_config_table);
+    RUN_TEST(parse_merges_a_manifest_and_leaves_any_other_toml_as_written);
+    RUN_TEST(parse_refuses_a_wrong_section_of_a_manifest);
+    RUN_TEST(a_cached_manifest_keeps_its_sections);
     RUN_TEST(parse_refuses_an_executable_config_format);
     RUN_TEST(the_library_environment_has_no_registration_functions);
     RUN_TEST(the_library_environment_has_no_verbs);

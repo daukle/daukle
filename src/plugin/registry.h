@@ -48,6 +48,9 @@ typedef struct {
     /* The COMMITTED counterpart, "daukle/<toolchain>", for what a resolve
        produces and a clone must carry. See fr_generated_dir_relative. */
     const char *generated_dir_relative;
+    /* The section that makes this toolchain differ by host, or NULL when it reads alike on
+       every host. Its committed directory holds one answer, so it may not be written then. */
+    const char *host_section;
     const fr_resolved *resolved;
     size_t resolved_count;
     /* The project's own modules, which a multi-project toolchain renders one

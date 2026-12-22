@@ -2,6 +2,7 @@
 
 #include "config/config_lua.h"
 #include "config/manifest.h"
+#include "config/sections.h"
 #include "lua/lua_sandbox.h"
 #include "lua/lua_verbs.h"
 #include "plugin/plugins.h"
@@ -251,9 +252,87 @@ static int apply_pin_files(const char *directory, fr_registry *registry, cJSON *
     return FR_OK;
 }
 
+static char running_manifest[256];
+
+int fr_config_names_a_manifest(const fr_config_plugin *plugin, const char *file_name) {
+    const char *name = file_name_of(file_name);
+    return strcmp(name, plugin->file_name) == 0 || strcmp(name, running_manifest) == 0;
+}
+
+int fr_config_read_document(const fr_config_plugin *plugin, const char *file_path,
+                            const char *directory, fr_registry *registry, cJSON **out,
+                            fr_section_report *report, fr_error *err) {
+    memset(report, 0, sizeof *report);
+    char *text = NULL;
+    if (fr_file_read_text(file_path, &text, err) != FR_OK) return FR_ERR;
+    int status = plugin->load(plugin->state, text, file_path, directory, registry, NULL, out, err);
+    free(text);
+    if (status != FR_OK) return FR_ERR;
+    if (plugin->overlay) return FR_OK;
+
+    fr_host host = fr_host_current();
+    if (fr_sections_apply(*out, &host, file_path, report, err) == FR_OK) return FR_OK;
+    cJSON_Delete(*out);
+    *out = NULL;
+    return FR_ERR;
+}
+
+static int load_plugins_of(const cJSON *document, const char *file_path, const char *directory,
+                           fr_registry *registry, fr_error *err) {
+    fr_lua_verbs_set_manifest_name(file_name_of(file_path));
+    int status = fr_plugins_load(registry, document, directory, err);
+    fr_lua_verbs_set_manifest_name(NULL);
+    return status;
+}
+
+/* Takes ownership of document, whatever this returns. */
+static int extend_document(const fr_config_plugin *plugin, const char *file_path,
+                           const char *directory, fr_registry *registry, cJSON *document,
+                           cJSON **out, fr_error *err) {
+    /* Unconditional: the plugins table belongs to the root manifest, not to its format. */
+    if (load_plugins_of(document, file_path, directory, registry, err) != FR_OK) {
+        cJSON_Delete(document);
+        return FR_ERR;
+    }
+    cJSON *overlaid = document;
+    if (!plugin->overlay
+        && apply_overlays(directory, registry, document, &overlaid, err) != FR_OK) {
+        return FR_ERR;
+    }
+    cJSON *final = NULL;
+    if (apply_pin_files(directory, registry, overlaid, &final, err) != FR_OK) return FR_ERR;
+    if (fr_sections_refuse_late(final, file_path, err) != FR_OK) {
+        cJSON_Delete(final);
+        return FR_ERR;
+    }
+    *out = final;
+    return FR_OK;
+}
+
+static int load_from_directory(const fr_config_plugin *plugin, const char *file_path,
+                               const char *directory, fr_registry *registry, fr_manifest *out,
+                               fr_error *err) {
+    cJSON *document = NULL;
+    fr_section_report sections;
+    if (fr_config_read_document(plugin, file_path, directory, registry, &document, &sections, err)
+        != FR_OK) {
+        return FR_ERR;
+    }
+    cJSON *final = NULL;
+    int status = extend_document(plugin, file_path, directory, registry, document, &final, err);
+    if (status == FR_OK) status = fr_manifest_from_document(final, file_path, out, err);
+    if (status == FR_OK) {
+        out->sections = sections;
+    } else {
+        fr_section_report_free(&sections);
+    }
+    return status;
+}
+
 int fr_config_load_file(const char *file_path, fr_registry *registry, fr_manifest *out, fr_error *err) {
     memset(out, 0, sizeof *out);
     fr_lua_sandbox_forget_included_pins();
+    snprintf(running_manifest, sizeof running_manifest, "%s", file_name_of(file_path));
 
     const fr_config_plugin *plugin = fr_config_plugin_for(registry, file_path, err);
     if (plugin == NULL) return FR_ERR;
@@ -263,43 +342,9 @@ int fr_config_load_file(const char *file_path, fr_registry *registry, fr_manifes
         fr_error_set(err, "out of memory deriving the directory of \"%s\"", file_path);
         return FR_ERR;
     }
-
-    char *text = NULL;
-    if (fr_file_read_text(file_path, &text, err) != FR_OK) {
-        free(directory);
-        return FR_ERR;
-    }
-
-    cJSON *document = NULL;
-    int status = plugin->load(plugin->state, text, file_path, directory, registry, NULL, &document, err);
-    free(text);
-    if (status != FR_OK) {
-        free(directory);
-        return FR_ERR;
-    }
-
-    /* Unconditional: the plugins table belongs to the root manifest, not to its format. */
-    fr_lua_verbs_set_manifest_name(file_name_of(file_path));
-    int loaded = fr_plugins_load(registry, document, directory, err);
-    fr_lua_verbs_set_manifest_name(NULL);
-    if (loaded != FR_OK) {
-        cJSON_Delete(document);
-        free(directory);
-        return FR_ERR;
-    }
-
-    cJSON *overlaid = NULL;
-    if (plugin->overlay) {
-        overlaid = document;
-    } else if (apply_overlays(directory, registry, document, &overlaid, err) != FR_OK) {
-        free(directory);
-        return FR_ERR;
-    }
-    cJSON *final = NULL;
-    int pinned = apply_pin_files(directory, registry, overlaid, &final, err);
+    int status = load_from_directory(plugin, file_path, directory, registry, out, err);
     free(directory);
-    if (pinned != FR_OK) return FR_ERR;
-    return fr_manifest_from_document(final, file_path, out, err);
+    return status;
 }
 
 int fr_config_find(const char *directory, const fr_registry *registry, char **out_path, fr_error *err) {
