@@ -801,6 +801,7 @@ TEST a_verb_uses_does_not_know_is_refused(void) {
     ASSERT_EQ(FR_ERR, load_manifest("test/fixtures/plugin-unknown-verb/daukle.toml", &err));
     ASSERT(strstr(err.message, "npm") != NULL);
     ASSERT(strstr(err.message, "teleport") != NULL);
+    ASSERT(strstr(err.message, "a newer daukle may have it") != NULL);
     PASS();
 }
 

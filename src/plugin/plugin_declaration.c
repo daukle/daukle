@@ -77,7 +77,8 @@ static int record_uses(lua_State *state, fr_plugin_declaration *declaration) {
         }
         const char *name = lua_tostring(state, -1);
         if (!fr_lua_verbs_is_known(name)) {
-            return luaL_error(state, "%s \"%s\": \"%s\" is not a daukle verb",
+            return luaL_error(state, "%s \"%s\": \"%s\" is not a verb of this daukle; a newer"
+                                     " daukle may have it",
                               declaration->kind, declaration->label, name);
         }
         if (declaration->uses_count == FR_PLUGIN_MAX_USES) {
