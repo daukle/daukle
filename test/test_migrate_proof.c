@@ -27,7 +27,7 @@ static int write_file(const char *name, const char *bytes, size_t length) {
     return written == length;
 }
 
-static const int not_executable[] = { 0, 0 };
+static const int not_executable[] = { 0, 0, 0 };
 
 static int write_zip(const char *name, const char *const *names, const char *const *contents,
                      size_t count) {

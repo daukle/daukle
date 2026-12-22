@@ -1861,6 +1861,7 @@ static int loads_fixture(const char *manifest) {
     snprintf(fixture_message, sizeof fixture_message, "%s",
              status == FR_OK && !registered ? "the plugin registered no source" : err.message);
 
+    fr_manifest_free(&parsed);
     destroy_tracked_registry(registry);
     fr_lua_runtime_shutdown();
     return status == FR_OK && registered ? FR_OK : FR_ERR;

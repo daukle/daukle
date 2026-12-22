@@ -178,6 +178,6 @@ int fr_detect(const char *root, const fr_catalog *catalog, const char *const *wi
         fr_detections_free(out);
         return FR_ERR;
     }
-    qsort(out->items, out->count, sizeof *out->items, compare_detections);
+    if (out->count > 1) qsort(out->items, out->count, sizeof *out->items, compare_detections);
     return FR_OK;
 }

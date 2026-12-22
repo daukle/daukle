@@ -261,7 +261,7 @@ int fr_cache_write_atomic(char *path, const char *text, size_t length) {
     FILE *file = fopen(temp_path, "wb");
     if (file == NULL) { free(temp_path); return FR_ERR; }
 
-    size_t written = fwrite(text, 1, length, file);
+    size_t written = length == 0 ? 0 : fwrite(text, 1, length, file);
     int close_result = fclose(file);
 
     int result = FR_OK;

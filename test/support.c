@@ -374,6 +374,7 @@ size_t fr_test_zip_build(char *buffer, size_t size, const char *const *names,
 
     size_t length = built_length <= size ? built_length : 0;
     if (length > 0) memcpy(buffer, built, length);
+    mz_free(built);
     mz_zip_writer_end(&zip);
 
     if (length > 0) {
