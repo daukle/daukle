@@ -83,12 +83,7 @@ static int protected_toolchain_generate(lua_State *state) {
     lua_pushstring(state, context->root);
     lua_setfield(state, -2, "root");
 
-    lua_newtable(state);
-    lua_pushstring(state, fr_lua_host_os());
-    lua_setfield(state, -2, "os");
-    lua_pushstring(state, fr_lua_host_arch());
-    lua_setfield(state, -2, "arch");
-    lua_setfield(state, -2, "host");
+    fr_lua_set_host_field(state);
 
     lua_newtable(state);
     const cJSON *block = context->toolchain->block;
@@ -278,12 +273,7 @@ static int protected_task_run(lua_State *state) {
     lua_pushstring(state, context->root);
     lua_setfield(state, -2, "root");
 
-    lua_newtable(state);
-    lua_pushstring(state, fr_lua_host_os());
-    lua_setfield(state, -2, "os");
-    lua_pushstring(state, fr_lua_host_arch());
-    lua_setfield(state, -2, "arch");
-    lua_setfield(state, -2, "host");
+    fr_lua_set_host_field(state);
 
     lua_newtable(state);
     lua_pushstring(state, context->toolchain->name);

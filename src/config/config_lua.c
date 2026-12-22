@@ -2,6 +2,7 @@
 
 #include "config/config_lua_internal.h"
 #include "archive/tar.h"
+#include "config/host_selector.h"
 #include "config/manifest.h"
 #include "lua/lua_modules.h"
 #include "lua/lua_sandbox.h"
@@ -26,24 +27,14 @@ static size_t memory_limit_override = 0;
 
 #define FR_LUA_DEFAULT_MEMORY_LIMIT (1024u * 1024u * 1024u)
 
-const char *fr_lua_host_os(void) {
-#if defined(_WIN32)
-    return "windows";
-#elif defined(__APPLE__)
-    return "macos";
-#else
-    return "linux";
-#endif
-}
-
-const char *fr_lua_host_arch(void) {
-#if defined(__aarch64__) || defined(_M_ARM64)
-    return "aarch64";
-#elif defined(__x86_64__) || defined(_M_X64)
-    return "x86_64";
-#else
-    return "x86";
-#endif
+void fr_lua_set_host_field(lua_State *state) {
+    fr_host host = fr_host_current();
+    lua_newtable(state);
+    lua_pushstring(state, host.system);
+    lua_setfield(state, -2, "os");
+    lua_pushstring(state, host.architecture);
+    lua_setfield(state, -2, "arch");
+    lua_setfield(state, -2, "host");
 }
 
 static int lua_env(lua_State *state) {
@@ -138,12 +129,7 @@ static int protected_publish_daukle_table(lua_State *state) {
     }
     lua_setfield(state, -2, "config");
 
-    lua_newtable(state);
-    lua_pushstring(state, fr_lua_host_os());
-    lua_setfield(state, -2, "os");
-    lua_pushstring(state, fr_lua_host_arch());
-    lua_setfield(state, -2, "arch");
-    lua_setfield(state, -2, "host");
+    fr_lua_set_host_field(state);
 
     lua_newtable(state);
     lua_setfield(state, -2, "_env_reads");

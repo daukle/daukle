@@ -1,0 +1,114 @@
+#include "config/sections.h"
+
+#include "config/sections_internal.h"
+#include "util/error.h"
+
+#include "cJSON.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+static int out_of_memory(const char *origin, fr_error *err) {
+    fr_error_set(err, "out of memory reading the sections of \"%s\"", origin);
+    return FR_ERR;
+}
+
+static int merged_copy(const cJSON *document, const fr_host *host, const char *origin,
+                       cJSON **out, fr_error *err) {
+    fr_section_list sections;
+    *out = cJSON_Duplicate(document, 1);
+    if (*out == NULL) return out_of_memory(origin, err);
+    if (fr_sections_collect(*out, origin, &sections, err) != FR_OK) return FR_ERR;
+    int status = fr_sections_merge(&sections, host, origin, err);
+    fr_section_list_free(&sections);
+    return status;
+}
+
+static void describe_setting(const cJSON *setting, char *out, size_t size) {
+    char *printed = setting == NULL ? NULL : cJSON_PrintUnformatted(setting);
+    snprintf(out, size, "%.80s", printed == NULL ? "none" : printed);
+    free(printed);
+}
+
+static int same_setting(const cJSON *left, const cJSON *right) {
+    if (left == NULL || right == NULL) return left == right;
+    return cJSON_Compare(left, right, 1);
+}
+
+static int check_same_instance(const cJSON *left, const fr_host *left_host, const cJSON *right,
+                               const fr_host *right_host, const char *origin, fr_error *err) {
+    static const char *const FIXED[] = { "toolchain", "dir" };
+    for (size_t index = 0; index < sizeof FIXED / sizeof *FIXED; index++) {
+        const cJSON *left_setting = cJSON_GetObjectItemCaseSensitive(left, FIXED[index]);
+        const cJSON *right_setting = cJSON_GetObjectItemCaseSensitive(right, FIXED[index]);
+        if (same_setting(left_setting, right_setting)) continue;
+        char left_text[96];
+        char right_text[96];
+        describe_setting(left_setting, left_text, sizeof left_text);
+        describe_setting(right_setting, right_text, sizeof right_text);
+        fr_error_set(err, "\"%s\": toolchains.%s has the \"%s\" %s on %s %s and %s on %s %s: a"
+                          " toolchain keeps its plugin and its directory on every host",
+                     origin, left->string, FIXED[index], left_text, left_host->system,
+                     left_host->architecture, right_text, right_host->system,
+                     right_host->architecture);
+        return FR_ERR;
+    }
+    return FR_OK;
+}
+
+static const cJSON *instances_of(const cJSON *document) {
+    return cJSON_GetObjectItemCaseSensitive(document, "toolchains");
+}
+
+/* Compares each instance of the last document with the first one that has it. */
+static int check_instances(cJSON *const *merged, size_t last, const char *origin, fr_error *err) {
+    fr_host host = fr_host_known(last);
+    const cJSON *instance = NULL;
+    cJSON_ArrayForEach(instance, instances_of(merged[last])) {
+        for (size_t index = 0; index < last; index++) {
+            const cJSON *other = cJSON_GetObjectItemCaseSensitive(instances_of(merged[index]),
+                                                                  instance->string);
+            if (other == NULL) continue;
+            fr_host other_host = fr_host_known(index);
+            if (check_same_instance(other, &other_host, instance, &host, origin, err) != FR_OK) {
+                return FR_ERR;
+            }
+            break;
+        }
+    }
+    return FR_OK;
+}
+
+static int check_every_host(const cJSON *document, const char *origin, fr_error *err) {
+    size_t host_count = fr_host_known_count();
+    cJSON **merged = calloc(host_count, sizeof *merged);
+    if (merged == NULL) return out_of_memory(origin, err);
+    int status = FR_OK;
+    for (size_t index = 0; index < host_count && status == FR_OK; index++) {
+        fr_host host = fr_host_known(index);
+        status = merged_copy(document, &host, origin, &merged[index], err);
+        if (status == FR_OK) status = check_instances(merged, index, origin, err);
+    }
+    for (size_t index = 0; index < host_count; index++) cJSON_Delete(merged[index]);
+    free(merged);
+    return status;
+}
+
+int fr_sections_check(const cJSON *document, const char *origin, fr_error *err) {
+    fr_section_list sections;
+    cJSON *borrowed = (cJSON *) document;
+    if (fr_sections_collect(borrowed, origin, &sections, err) != FR_OK) return FR_ERR;
+    size_t count = sections.count;
+    fr_section_list_free(&sections);
+    return count == 0 ? FR_OK : check_every_host(document, origin, err);
+}
+
+int fr_sections_apply(cJSON *document, const fr_host *host, const char *origin,
+                      fr_error *err) {
+    if (fr_sections_check(document, origin, err) != FR_OK) return FR_ERR;
+    fr_section_list sections;
+    if (fr_sections_collect(document, origin, &sections, err) != FR_OK) return FR_ERR;
+    int status = fr_sections_merge(&sections, host, origin, err);
+    fr_section_list_free(&sections);
+    return status;
+}

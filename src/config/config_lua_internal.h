@@ -66,10 +66,9 @@ void fr_lua_declare_set_resolver_env(void);
    chunk to declare one, installed. LUA_NOREF when none has been. */
 int fr_lua_declare_resolver_callback(void);
 
-/* daukle's own spellings, which are not any vendor's: x86_64 rather than x64,
-   and linux for every platform that is not Windows or Apple. */
-const char *fr_lua_host_os(void);
-const char *fr_lua_host_arch(void);
+/* Sets the field host on the table on top of the stack: the os and the arch
+   fr_host_current answers, in its spellings. */
+void fr_lua_set_host_field(lua_State *state);
 
 /* Points every later declaration at registry, or at NULL once the load phase is
    over. */

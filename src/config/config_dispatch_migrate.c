@@ -36,12 +36,7 @@ static void push_call(lua_State *state, const fr_migrate_call *call) {
     }
     lua_pushstring(state, call->root);
     lua_setfield(state, -2, "root");
-    lua_newtable(state);
-    lua_pushstring(state, fr_lua_host_os());
-    lua_setfield(state, -2, "os");
-    lua_pushstring(state, fr_lua_host_arch());
-    lua_setfield(state, -2, "arch");
-    lua_setfield(state, -2, "host");
+    fr_lua_set_host_field(state);
 }
 
 static void raise_on_failure(lua_State *state, int status, const fr_error *err) {
