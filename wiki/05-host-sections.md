@@ -2,7 +2,12 @@
 
 **A setting that holds on one operating system only stands in a section named after it**, inside
 the table it changes. The rest of `daukle.toml` stays true everywhere, and one file builds the
-project on every machine. Sections are read since daukle `0.27.0`.
+project on every machine.
+
+**Sections need daukle `0.27.0`.** An older one takes a section for a setting of that name. Plugins
+that refuse a key they do not know, such as `cmake` and `node`, stop and name it, and so does
+`tasks`. `java` ignores it without a word, and the build lacks the setting. So move the wrapper's pin
+to `0.27.0` or later in the commit that writes the first section.
 
 ```toml
 [[toolchains.cmake.targets]]
@@ -23,7 +28,13 @@ defines = ["_GNU_SOURCE"]
 ```
 
 The key is quoted because it holds a space. daukle reserves every key that starts with `on` and a
-space, so a misspelled one is refused and never passed on as a setting.
+space, so a misspelled one is refused and never passed on as a setting. So are `"On windows"` and the
+unquoted `on.windows`. A table called `on-windows` may be a name of your own, so it is kept, and
+daukle tells you how a section is written.
+
+**A key of your own cannot start with `on` and a space**, not even a script's name: `"on start"` needs
+another one. `daukle migrate` ends with exit code 4 on a project that has such a script, and leaves
+the old build as it was. Rename the script first.
 
 ## What a section can name
 
@@ -64,6 +75,10 @@ Where several sections apply, the ones naming fewer facts are merged first: `on 
 `on linux aarch64`. Sections naming equally many are merged in the order of the file, and are
 refused where they set one plain value differently, because neither is the more exact one.
 
+**Between two such sections, that of an outer table comes before that of a table inside it**, wherever
+they stand in the file: `[toolchains."on linux".cmake]` adds its entries ahead of `[toolchains.cmake."on linux"]`. This
+matters for lists whose order counts, such as include directories. Write both in one table to choose.
+
 A `daukle.lua` runs after the merge, so it sees the settings of this host and still has the last
 word. It writes no sections itself: it asks `daukle.host`.
 
@@ -102,7 +117,13 @@ machine's, and `--on "windows x86_64"` names both. It is a view: nothing is buil
 What `--resolve` finds is committed in `daukle/<toolchain>/`, one answer for every host. A toolchain
 that holds a section could resolve differently on each, and the last machine to resolve would
 overwrite the others, so **a resolve refuses to write the committed file of a toolchain that holds a
-section**. Give the resolving toolchain no section; the others in the same project may have them.
+section**, whatever that section sets.
+
+This concerns the toolchains that write their own pins: `gradle`, `npm`, `pnpm` and `maven`. **They can
+hardly use sections today.** With a section on one of them an ordinary build works, and only
+`--resolve` is refused, so the section has to be taken out for the resolve and put back after it. The
+toolchains that write no pins, such as `cmake`, `java` and `node`, are free to use sections, also in a
+project that has one of the four.
 
 ## Next
 

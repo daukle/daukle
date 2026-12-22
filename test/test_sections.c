@@ -310,6 +310,13 @@ TEST facts_order_sections_that_stand_at_different_tables(void) {
     PASS();
 }
 
+TEST an_outer_tables_section_comes_first_wherever_it_stands(void) {
+    ASSERT_STR_EQ("{\"toolchains\":{\"stub\":{\"l\":[\"outer\",\"inner\"]}}}",
+                  merged_for("[toolchains.stub.\"on linux\"]\nl = [\"inner\"]\n"
+                             "[toolchains.\"on linux\".stub]\nl = [\"outer\"]\n", &LINUX));
+    PASS();
+}
+
 TEST a_second_apply_changes_nothing(void) {
     cJSON *document = read_toml("[toolchains.stub]\n"
                                 "flags = [\"a\"]\n"
@@ -523,6 +530,7 @@ int main(int argc, char **argv) {
     RUN_TEST(a_section_may_hold_a_list_or_a_whole_instance_the_base_lacks);
     RUN_TEST(fewer_facts_come_first_and_then_the_order_of_the_file);
     RUN_TEST(facts_order_sections_that_stand_at_different_tables);
+    RUN_TEST(an_outer_tables_section_comes_first_wherever_it_stands);
     RUN_TEST(a_second_apply_changes_nothing);
     RUN_TEST(a_document_without_a_section_is_left_as_it_was);
     RUN_TEST(a_document_that_is_no_table_holds_no_section);
