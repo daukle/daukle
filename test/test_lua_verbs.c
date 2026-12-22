@@ -1071,6 +1071,133 @@ static int list_run(const char *base, const char *target, char *out, size_t out_
     return status;
 }
 
+static int digest_run(const char *base, const char *target, char *out, size_t out_size) {
+    fr_error err;
+    fr_registry *registry = fr_registry_create();
+    if (fr_lua_runtime_begin(base, registry, &err) != FR_OK) {
+        snprintf(out, out_size, "%s", err.message);
+        fr_registry_destroy(registry);
+        return FR_ERR;
+    }
+    lua_State *state = fr_lua_runtime_state();
+    const char *verbs[] = { "digest" };
+    int status = fr_lua_verbs_push_env(state, verbs, 1, &err);
+    int env = lua_gettop(state);
+    if (status == FR_OK) {
+        lua_pushstring(state, target);
+        lua_setfield(state, env, "target");
+        status = fr_lua_run_in_env(state, "out = daukle.digest(target)", "=t", env, &err);
+    }
+    if (status == FR_OK) {
+        lua_getfield(state, env, "out");
+        snprintf(out, out_size, "%s", lua_tostring(state, -1));
+    } else {
+        snprintf(out, out_size, "%s", err.message);
+    }
+    lua_settop(state, 0);
+    fr_registry_destroy(registry);
+    fr_lua_runtime_shutdown();
+    return status;
+}
+
+static int digest_write(const char *base, const char *name, const void *bytes, size_t length) {
+    char path[900];
+    snprintf(path, sizeof path, "%s/%s", base, name);
+    FILE *file = fopen(path, "wb");
+    if (file == NULL) return 0;
+    size_t written = fwrite(bytes, 1, length, file);
+    return fclose(file) == 0 && written == length;
+}
+
+TEST digest_hashes_the_bytes_of_a_file_and_not_its_text(void) {
+    char base[700];
+    list_scratch(base, sizeof base, "digest-bytes");
+    static const char bytes[] = "a\0b\r\n\xff";
+    ASSERT(digest_write(base, "program", bytes, sizeof bytes - 1));
+    char expected[65];
+    fr_sha256_hex(bytes, sizeof bytes - 1, expected);
+
+    static char out[512];
+    int status = digest_run(base, "program", out, sizeof out);
+    fr_test_remove_tree(base);
+    ASSERT_EQm(out, FR_OK, status);
+    ASSERT_STR_EQ(expected, out);
+    PASS();
+}
+
+TEST digest_hashes_an_empty_file(void) {
+    char base[700];
+    list_scratch(base, sizeof base, "digest-empty");
+    ASSERT(digest_write(base, "empty", "", 0));
+
+    static char out[512];
+    int status = digest_run(base, "empty", out, sizeof out);
+    fr_test_remove_tree(base);
+    ASSERT_EQm(out, FR_OK, status);
+    ASSERT_STR_EQ("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", out);
+    PASS();
+}
+
+TEST digest_hashes_a_file_larger_than_one_read(void) {
+    enum { LARGE = 200001 };
+    char base[700];
+    list_scratch(base, sizeof base, "digest-large");
+    char *bytes = malloc(LARGE);
+    ASSERT(bytes != NULL);
+    for (size_t index = 0; index < LARGE; index++) bytes[index] = (char) (index * 31 % 251);
+    char expected[65];
+    fr_sha256_hex(bytes, LARGE, expected);
+    int written = digest_write(base, "large", bytes, LARGE);
+    free(bytes);
+    ASSERT(written);
+
+    static char out[512];
+    int status = digest_run(base, "large", out, sizeof out);
+    fr_test_remove_tree(base);
+    ASSERT_EQm(out, FR_OK, status);
+    ASSERT_STR_EQ(expected, out);
+    PASS();
+}
+
+TEST digest_raises_for_a_missing_file(void) {
+    char base[700];
+    list_scratch(base, sizeof base, "digest-missing");
+
+    static char out[512];
+    int status = digest_run(base, "absent", out, sizeof out);
+    fr_test_remove_tree(base);
+    ASSERT_EQ(FR_ERR, status);
+    ASSERTm(out, strstr(out, "absent") != NULL);
+    PASS();
+}
+
+TEST digest_raises_for_a_directory(void) {
+    char base[700];
+    list_scratch(base, sizeof base, "digest-directory");
+    char directory[800];
+    snprintf(directory, sizeof directory, "%s/hollow", base);
+    fr_test_make_directory(directory);
+
+    static char out[512];
+    int status = digest_run(base, "hollow", out, sizeof out);
+    fr_test_remove_tree(base);
+    ASSERT_EQ(FR_ERR, status);
+    ASSERTm(out, strstr(out, "hollow") != NULL);
+    PASS();
+}
+
+TEST digest_refuses_a_path_outside_the_base_directory(void) {
+    char base[700];
+    list_scratch(base, sizeof base, "digest-outside");
+
+    static char out[512];
+    int status = digest_run(base, "../anything", out, sizeof out);
+    fr_test_remove_tree(base);
+    ASSERT_EQ(FR_ERR, status);
+    ASSERTm(out, strstr(out, "outside the project directory") != NULL);
+    PASS();
+}
+
 TEST list_returns_sorted_entries_with_their_kinds(void) {
     char base[700];
     list_scratch(base, sizeof base, "sorted");
@@ -3653,6 +3780,12 @@ int main(int argc, char **argv) {
     RUN_TEST(env_reads_a_variable_and_nil_for_an_absent_one);
     RUN_TEST(read_refuses_a_path_outside_the_base_directory);
     RUN_TEST(read_returns_the_text_of_a_file_inside_the_base_directory);
+    RUN_TEST(digest_hashes_the_bytes_of_a_file_and_not_its_text);
+    RUN_TEST(digest_hashes_an_empty_file);
+    RUN_TEST(digest_hashes_a_file_larger_than_one_read);
+    RUN_TEST(digest_raises_for_a_missing_file);
+    RUN_TEST(digest_raises_for_a_directory);
+    RUN_TEST(digest_refuses_a_path_outside_the_base_directory);
     RUN_TEST(list_returns_sorted_entries_with_their_kinds);
     RUN_TEST(list_returns_an_empty_table_for_an_empty_directory);
     RUN_TEST(list_returns_nil_for_a_missing_path);
