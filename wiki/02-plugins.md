@@ -203,6 +203,20 @@ not descend into what a link points at. **It returns rather than raises for the 
 plugin has to tell apart**, because the sandbox has no `pcall`. A daukle that predates it refuses
 `uses = { "list" }` by name, so it needs no api bump.
 
+## The digest of a file: `daukle.digest`
+
+`daukle.digest(path)` returns the sha256 of a file's bytes as 64 lowercase hex characters. The path
+is read from the plugin's base directory and held to the containment rule `daukle.read` is held to.
+Declare `"digest"` in `uses`:
+
+```lua
+local sha256 = daukle.digest("build/daukle/java/greeter.jar")
+```
+
+**It hashes bytes, which `daukle.read` cannot give you for a binary**: a file holding a NUL reaches
+Lua cut short there. A missing file, a directory and a path outside the base directory raise. A
+daukle that predates it refuses `uses = { "digest" }` by name, so it needs no api bump.
+
 ## Running another task: `daukle.run_task`
 
 `daukle.run_task(name)` runs another task of the project, with everything it depends on, in the

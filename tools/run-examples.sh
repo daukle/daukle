@@ -124,7 +124,7 @@ fetch_release_daukle() {
   curl -fsSL --retry 3 -o "$work/release/$archive" \
     "https://github.com/daukle/daukle/releases/latest/download/$archive" || return 1
   case $archive in
-    *.zip) (cd "$work/release" && unzip -oq "$archive") || return 1 ;;
+    *.zip) (cd "$work/release" && "$SYSTEMROOT/System32/tar.exe" -xf "$archive") || return 1 ;;
     *) (cd "$work/release" && tar xzf "$archive") || return 1 ;;
   esac
   rm "$work/release/$archive"

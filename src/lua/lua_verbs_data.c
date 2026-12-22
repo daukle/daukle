@@ -10,6 +10,7 @@
 #include "plugin/registry.h"
 #include "project/region.h"
 #include "util/error.h"
+#include "util/sha256.h"
 #include "util/tree.h"
 
 #include "lauxlib.h"
@@ -36,6 +37,23 @@ int fr_lua_verb_read(lua_State *state) {
 
     lua_pushstring(state, text);
     free(text);
+    return 1;
+}
+
+int fr_lua_verb_digest(lua_State *state) {
+    const char *relative = luaL_checkstring(state, 1);
+    char *resolved = NULL;
+    fr_error err;
+    if (fr_lua_sandbox_resolve(state, relative, &resolved, &err) != FR_OK) {
+        return luaL_error(state, "%s", err.message);
+    }
+
+    char hex[65];
+    int status = fr_sha256_file(resolved, hex, &err);
+    free(resolved);
+    if (status != FR_OK) return luaL_error(state, "%s", err.message);
+
+    lua_pushstring(state, hex);
     return 1;
 }
 

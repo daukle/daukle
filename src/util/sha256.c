@@ -1,7 +1,10 @@
 #include "util/sha256.h"
 
+#include "util/error.h"
+
 #include <ctype.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 static uint32_t rotr(uint32_t word, unsigned int n) {
@@ -131,6 +134,29 @@ void fr_sha256_hex(const char *data, size_t length, char out_hex[65]) {
     fr_sha256_init(&context);
     fr_sha256_update(&context, data, length);
     fr_sha256_final(&context, out_hex);
+}
+
+int fr_sha256_file(const char *path, char out_hex[65], fr_error *err) {
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        fr_error_set(err, "cannot open \"%s\"", path);
+        return FR_ERR;
+    }
+    fr_sha256 context;
+    fr_sha256_init(&context);
+    char chunk[16384];
+    size_t length;
+    while ((length = fread(chunk, 1, sizeof chunk, file)) > 0) {
+        fr_sha256_update(&context, chunk, length);
+    }
+    int failed = ferror(file);
+    fclose(file);
+    if (failed) {
+        fr_error_set(err, "cannot read \"%s\"", path);
+        return FR_ERR;
+    }
+    fr_sha256_final(&context, out_hex);
+    return FR_OK;
 }
 
 int fr_sha256_hex_equal(const char *left, const char *right) {
