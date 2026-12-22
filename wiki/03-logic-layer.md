@@ -39,8 +39,9 @@ DAUKLE_EXAMPLE_DEV=1 daukle sync   # the same checkout generates a debug banner
 
 A static manifest has to pick one, and a project that needs both keeps two manifests.
 
-`daukle.host` is published the same way, with `os` and `arch`, so a configuration that differs by
-platform is three more lines.
+`daukle.host` is published the same way, with `os` and `arch`. **A setting that only differs by
+system needs no Lua**: a section in `daukle.toml` says it, and [[daukle/05-host-sections]] is that
+page. Lua is for a difference that has to be computed.
 
 ## What it is allowed to do
 

@@ -83,3 +83,4 @@ the resolver that writes the pins for you.
 - [[daukle/02-plugins]]
 - [[daukle/03-logic-layer]]
 - [[daukle/04-dependencies-and-compiling]]
+- [[daukle/05-host-sections]]

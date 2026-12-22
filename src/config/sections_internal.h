@@ -39,7 +39,7 @@ size_t fr_sections_applying(const fr_section_list *sections, const fr_host *host
 
 /* Records what the sections are before a merge takes them out of the document. */
 int fr_sections_describe(const fr_section_list *sections, const cJSON *document,
-                         fr_section_report *out);
+                         const fr_host *host, fr_section_report *out);
 
 /* "parent.key", or key alone at the root. The caller frees it; NULL when out of memory. */
 char *fr_section_place_below(const char *parent, const char *key);

@@ -270,6 +270,58 @@ TEST the_measured_sources_round_trip(void) {
     PASS();
 }
 
+TEST a_section_holding_one_plain_key_is_written_dotted(void) {
+    char *text = NULL;
+    CHECK_CALL(round_trips("{\"targets\":[{\"name\":\"echo\",\"on windows\":{\"compileOptions\":"
+                           "[\"/W4\",\"/WX\"]},\"on linux, macos\":{\"mode\":\"x\"}}]}",
+                           NULL, 0, &text));
+    ASSERT_STR_EQ("\n[[targets]]\nname = \"echo\"\n"
+                  "\"on windows\".compileOptions = [\"/W4\", \"/WX\"]\n"
+                  "\"on linux, macos\".mode = \"x\"\n", text);
+    free(text);
+    PASS();
+}
+
+TEST a_section_holding_more_is_written_under_its_own_header(void) {
+    char *text = NULL;
+    CHECK_CALL(round_trips("{\"stub\":{\"on windows\":{\"a\":1,\"b\":2},"
+                           "\"on linux\":{\"environment\":{\"A\":\"1\"}}}}", NULL, 0, &text));
+    ASSERT(strstr(text, "[stub.\"on windows\"]\na = 1\nb = 2\n") != NULL);
+    ASSERT(strstr(text, "[stub.\"on linux\".environment]\nA = \"1\"\n") != NULL);
+    free(text);
+    CHECK_CALL(round_trips("{\"stub\":{\"on windows\":{}}}", NULL, 0, &text));
+    ASSERT(strstr(text, "[stub.\"on windows\"]\n") != NULL);
+    free(text);
+    PASS();
+}
+
+/* Equal sections are merged in the order they stand, so writing one ahead of another would
+   change what the manifest means while the read-back still calls the two documents equal. */
+TEST sections_keep_their_order(void) {
+    fr_error err;
+    char *text = NULL;
+    CHECK_CALL(round_trips("{\"stub\":{\"on linux\":{\"a\":[1]},\"on x86\":{\"a\":[2],\"b\":3},"
+                           "\"on aarch64\":{\"a\":[4]}}}", NULL, 0, &text));
+    cJSON *back = NULL;
+    ASSERT_EQ(FR_OK, FR_CONFIG_TOML.load(FR_CONFIG_TOML.state, text, "t", NULL, NULL, NULL, &back,
+                                         &err));
+    const cJSON *first = back->child->child;
+    ASSERT_STR_EQ("on linux", first->string);
+    ASSERT_STR_EQ("on x86", first->next->string);
+    ASSERT_STR_EQ("on aarch64", first->next->next->string);
+    cJSON_Delete(back);
+    free(text);
+    PASS();
+}
+
+TEST a_table_of_one_key_that_is_no_section_keeps_its_header(void) {
+    char *text = NULL;
+    CHECK_CALL(round_trips("{\"stub\":{\"only\":{\"a\":1}}}", NULL, 0, &text));
+    ASSERT_STR_EQ("\n[stub]\n\n[stub.only]\na = 1\n", text);
+    free(text);
+    PASS();
+}
+
 SUITE(toml_write) {
     RUN_TEST(scalars_tables_and_arrays_round_trip);
     RUN_TEST(strings_are_escaped);
@@ -288,6 +340,10 @@ SUITE(toml_write) {
     RUN_TEST(a_text_starting_with_blank_lines_keeps_them);
     RUN_TEST(a_multi_line_string_inside_an_array_stays_on_one_line);
     RUN_TEST(the_measured_sources_round_trip);
+    RUN_TEST(a_section_holding_one_plain_key_is_written_dotted);
+    RUN_TEST(a_section_holding_more_is_written_under_its_own_header);
+    RUN_TEST(sections_keep_their_order);
+    RUN_TEST(a_table_of_one_key_that_is_no_section_keeps_its_header);
 }
 
 GREATEST_MAIN_DEFS();

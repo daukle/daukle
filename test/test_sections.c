@@ -354,6 +354,31 @@ TEST an_instance_keeps_its_plugin_and_its_directory_on_every_host(void) {
     PASS();
 }
 
+TEST the_report_names_each_table_with_what_applied_and_what_did_not(void) {
+    fr_error err;
+    fr_section_report report;
+    cJSON *document = read_toml("[toolchains.cmake]\n"
+                                "\"on windows\".generator = \"x\"\n"
+                                "[[toolchains.cmake.targets]]\n"
+                                "name = \"echo\"\n"
+                                "\"on linux x86_64\".a = 1\n"
+                                "\"on windows\".a = 2\n"
+                                "\"on linux, macos\".b = 3\n"
+                                "\"on linux\".c = 4\n"
+                                "\"on macos\".a = 5\n");
+    ASSERT_EQ(FR_OK, fr_sections_apply(document, &LINUX, "daukle.toml", &report, &err));
+    ASSERT_EQ((size_t) 2, report.place_count);
+    ASSERT_STR_EQ("toolchains.cmake", report.places[0].place);
+    ASSERT_STR_EQ("", report.places[0].applied);
+    ASSERT_STR_EQ("on windows", report.places[0].skipped);
+    ASSERT_STR_EQ("toolchains.cmake.targets \"echo\"", report.places[1].place);
+    ASSERT_STR_EQ("on linux, macos; on linux; on linux x86_64", report.places[1].applied);
+    ASSERT_STR_EQ("on windows; on macos", report.places[1].skipped);
+    fr_section_report_free(&report);
+    cJSON_Delete(document);
+    PASS();
+}
+
 TEST a_named_list_entry_is_named_in_the_refusal(void) {
     CHECK_CALL(refuses("[[toolchains.stub.targets]]\nname = \"echo\"\n\"on windos\".a = 1\n",
                        "toolchains.stub.targets \"echo\"", "\"windos\""));
@@ -384,6 +409,7 @@ int main(int argc, char **argv) {
     RUN_TEST(a_mistake_in_any_hosts_section_is_refused_on_every_host);
     RUN_TEST(a_section_stands_only_where_a_difference_can_be_built);
     RUN_TEST(an_instance_keeps_its_plugin_and_its_directory_on_every_host);
+    RUN_TEST(the_report_names_each_table_with_what_applied_and_what_did_not);
     RUN_TEST(a_named_list_entry_is_named_in_the_refusal);
     GREATEST_MAIN_END();
 }

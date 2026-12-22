@@ -108,5 +108,7 @@ and the plugin for it is not built.
 
 ## Next
 
-Back to [[daukle/01-first-project]], or read each plugin repository's own
+- [[daukle/05-host-sections]]
+
+Or go back to [[daukle/01-first-project]], or read each plugin repository's own
 `examples/` for a worked case and its `AUTHORING.md` for the full surface.

@@ -104,8 +104,18 @@ typedef struct {
     char *section;
 } fr_section_instance;
 
+/* One table that held sections, and their keys as the manifest spells them: applied in the
+   order they were merged, skipped in the order they stand. Either is "" when there is none. */
+typedef struct {
+    char *place;
+    char *applied;
+    char *skipped;
+} fr_section_place;
+
 /* What the "on <host>" sections of a manifest were, kept because merging removes them. */
 typedef struct {
+    fr_section_place *places;
+    size_t place_count;
     fr_section_instance *instances;
     size_t instance_count;
 } fr_section_report;

@@ -161,6 +161,11 @@ int main(int argc, char **argv) {
         fprintf(stderr, "daukle: %s is an option of \"compare\" alone\n", misused);
         return 2;
     }
+    misused = fr_cli_config_option_misused(&options);
+    if (misused != NULL) {
+        fprintf(stderr, "daukle: %s is an option of \"config print\" alone\n", misused);
+        return 2;
+    }
 
     switch (options.command) {
         case FR_CLI_VERSION:
@@ -171,7 +176,8 @@ int main(int argc, char **argv) {
         case FR_CLI_CHECK:
             return run_with_resolved_manifest(options.manifest_path, 0, options.use_cache, options.verbose);
         case FR_CLI_CONFIG_PRINT:
-            return fr_cli_print_config(options.manifest_path, options.use_cache, options.verbose);
+            return fr_cli_print_config(options.manifest_path, options.on_host, options.use_cache,
+                                       options.verbose);
         case FR_CLI_PLUGIN_UPDATE:
             return fr_cli_plugin_update(options.plugin_label, options.verbose);
         case FR_CLI_CLEAN:

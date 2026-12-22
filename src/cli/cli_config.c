@@ -3,6 +3,7 @@
 #include "cache/cache.h"
 #include "config/config.h"
 #include "config/config_lua.h"
+#include "config/host_selector.h"
 #include "config/manifest.h"
 #include "exec/toolreport.h"
 #include "plugin/plugins.h"
@@ -14,6 +15,30 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+
+static void print_sections(const fr_section_report *report) {
+    if (report->place_count == 0) return;
+    fr_host host = fr_host_current();
+    printf("daukle: sections, for %s %s\n", host.system, host.architecture);
+    for (size_t index = 0; index < report->place_count; index++) {
+        const fr_section_place *place = &report->places[index];
+        printf("  %s: %s", place->place, place->applied[0] == '\0' ? "nothing" : place->applied);
+        if (place->skipped[0] != '\0') printf(" (not: %s)", place->skipped);
+        printf("\n");
+    }
+}
+
+static int choose_host(const char *on_host) {
+    if (on_host == NULL) return 1;
+    fr_error err;
+    fr_host host;
+    if (fr_host_read(on_host, &host, &err) != FR_OK) {
+        fprintf(stderr, "daukle: --on: %s\n", err.message);
+        return 0;
+    }
+    fr_host_set_current(&host);
+    return 1;
+}
 
 /* What the configuration actually depended on, so a future lockfile has a
    record of it without a second pass over the config surface. */
@@ -85,7 +110,9 @@ static void print_toolreport(void) {
     }
 }
 
-int fr_cli_print_config(const char *manifest_path, int use_cache, int verbose) {
+int fr_cli_print_config(const char *manifest_path, const char *on_host, int use_cache,
+                        int verbose) {
+    if (!choose_host(on_host)) return 2;
     fr_error err;
     fr_cache_set_enabled(use_cache);
 
@@ -132,6 +159,7 @@ int fr_cli_print_config(const char *manifest_path, int use_cache, int verbose) {
 
     printf("%s\n", printed);
     free(printed);
+    print_sections(&manifest.sections);
     print_env_reads(env_reads);
     cJSON_Delete(env_reads);
     print_plugin_report();

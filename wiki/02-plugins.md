@@ -315,8 +315,13 @@ end
 your plugin serves**, because a manifest passed to `daukle sync <path>` under any other name then
 fails before anything runs.
 
-Three things to know:
+Four things to know:
 
+- **What you read is this host's.** A project may write settings for one system in `"on <host>"`
+  sections ([[daukle/05-host-sections]]). `daukle.parse` merges them when the file is a manifest, and
+  so does everything a callback receives, so your plugin never sees one and needs no code for them.
+  A key starting with `on` and a space is daukle's, so do not define one. Any other TOML file, such
+  as a version catalog, is returned as written. Since `api = 11`.
 - **It names the PRIMARY manifest**, so a `daukle.lua` overlay's additions are not visible here: a
   chunk loads before overlays are applied. Declare what the tasks come from in the primary file.
 - **A task name is lowercase**, with digits, `.`, `_` and `-`. A tool's own `publishGithub` has to
@@ -480,6 +485,9 @@ Page 4 is the one place it appears. **Core loads it by itself**: every file dire
 `daukle.lua`, directories and then files in sorted order, so a project writes no include line for
 one. A generated pin file should do nothing when the toolchain it edits is not declared, so a
 project that drops that toolchain keeps working. Since `api = 6`.
+
+**It holds one answer for every host**, so `daukle.write{ committed = true }` is refused, naming the
+section, while the running task's toolchain holds an `"on <host>"` section.
 
 **Nothing a plugin generates goes at the project root.** The rule is simple: if the user is not
 supposed to edit it, it does not sit where the user works.

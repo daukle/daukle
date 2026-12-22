@@ -95,6 +95,44 @@ run_daukle("${tarred_dir}" 1 printed config print)
 expect_text("${printed}" "plugin \"modular\": there is no module \"nope\": the plugin's modules are deps"
             "a missing module in a tar")
 
+function(expect_no_text haystack needle what)
+    string(FIND "${haystack}" "${needle}" found)
+    if(NOT found EQUAL -1)
+        message(FATAL_ERROR "check_cli_commands: ${what} carries \"${needle}\":\n${haystack}")
+    endif()
+endfunction()
+
+run_daukle("${project_dir}" 0 printed config print)
+expect_no_text("${printed}" "daukle: sections" "config print of a manifest without a section")
+
+set(sections_dir "${WORK_DIR}/sections")
+file(COPY "${SOURCE_DIR}/test/fixtures/plugin-host-sections/" DESTINATION "${sections_dir}")
+run_daukle("${sections_dir}" 0 printed config print --on "windows x86_64")
+expect_text("${printed}" "\"seen\":\t\"windows\"" "config print --on windows")
+expect_text("${printed}" "\"host\":\t\"windows x86_64\"" "daukle.host under config print --on windows")
+expect_text("${printed}" "daukle: sections, for windows x86_64\n  toolchains.probe: on windows\n"
+            "config print --on windows")
+expect_text("${printed}" "  toolchains.probe.scripts: on windows (not: on linux, macos)\n"
+            "config print --on windows")
+run_daukle("${sections_dir}" 0 printed config print --on "linux aarch64")
+expect_text("${printed}" "\"seen\":\t\"shared\"" "config print --on linux")
+expect_text("${printed}" "\"host\":\t\"linux aarch64\"" "daukle.host under config print --on linux")
+expect_text("${printed}" "  toolchains.probe: nothing (not: on windows)\n" "config print --on linux")
+expect_text("${printed}" "  toolchains.probe.scripts: on linux, macos (not: on windows)\n"
+            "config print --on linux")
+run_daukle("${sections_dir}" 2 printed config print --on windos)
+expect_text("${printed}" "--on: \"windos\" is not a system" "config print --on a host that is none")
+run_daukle("${sections_dir}" 2 printed tasks --on windows)
+expect_text("${printed}" "--on is an option of \"config print\" alone" "--on given to tasks")
+
+set(sectioned_pin_dir "${WORK_DIR}/sectioned-pin")
+file(MAKE_DIRECTORY "${sectioned_pin_dir}")
+file(WRITE "${sectioned_pin_dir}/daukle.toml"
+     "schema = 1\nproject = \"forebay/pin\"\nversion = \"1.0.0\"\n[modules]\n[plugins]\n"
+     "\"on windows\".stub = \"./stub.lua\"\n")
+run_daukle("${sectioned_pin_dir}" 1 printed plugin update)
+expect_text("${printed}" "\"on windows\" in plugins: a section may stand only in" "plugin update")
+
 set(migrate_dir "${WORK_DIR}/migrate")
 file(MAKE_DIRECTORY "${migrate_dir}")
 unset(ENV{DAUKLE_CATALOGS})

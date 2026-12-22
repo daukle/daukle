@@ -9,6 +9,9 @@ A project holds `daukle.toml` and its sources. **No build file, no wrapper prope
 generated at the project root**, because a file you are not supposed to edit does not sit where you
 will find it.
 
+**One manifest serves every system.** What differs on one stands in a section inside the table it
+changes, such as `"on windows".compileOptions = ["/W4"]`.
+
 ## You do not install it
 
 A release ships three platform binaries plus a **wrapper**, so a project never needs an installed

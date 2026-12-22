@@ -97,6 +97,7 @@ wrapper it commits fetches the pinned one. Until the packages exist, one downloa
 | `check` | report whether it is in sync, changing nothing |
 | `tasks` | list the tasks the plugins declare |
 | `<task>` | run one by the name `tasks` lists |
+| `config print` | print the manifest as daukle resolved it, with `--on <host>` as another host reads it |
 | `clean` | remove what sync generated |
 | `init` | write a starter `daukle.toml` |
 | `plugin update` | refetch plugins, ignoring the cache |

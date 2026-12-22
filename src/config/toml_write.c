@@ -1,6 +1,7 @@
 #include "config/toml_write.h"
 
 #include "config/config_toml.h"
+#include "config/host_selector.h"
 #include "util/error.h"
 #include "util/strbuf.h"
 
@@ -249,6 +250,44 @@ static int is_nested(const cJSON *member) {
     return cJSON_IsObject(member) || is_array_of_tables(member);
 }
 
+static int is_section(const cJSON *member) {
+    return cJSON_IsObject(member) && fr_host_key_is_selector(member->string);
+}
+
+static int is_section_of_one_plain_key(const cJSON *member) {
+    return is_section(member) && member->child != NULL && member->child->next == NULL
+        && !is_nested(member->child);
+}
+
+/* @implNote sections are merged in the order they stand, and a header ends the plain keys of its
+   table, so only the sections ahead of the first one needing a header can be dotted. */
+static int is_written_dotted(const cJSON *const *items, int position) {
+    if (!is_section(items[position])) return 0;
+    for (int index = 0; index <= position; index++) {
+        if (is_section(items[index]) && !is_section_of_one_plain_key(items[index])) return 0;
+    }
+    return 1;
+}
+
+static int write_plain_member(fr_strbuf *buffer, const cJSON *member, fr_error *err) {
+    int status = FR_OK;
+    append_key(buffer, member->string);
+    fr_strbuf_append(buffer, " = ");
+    if (cJSON_IsString(member)) {
+        append_string_member(buffer, member->valuestring);
+    } else {
+        status = write_value(buffer, member, member->string, err);
+    }
+    fr_strbuf_append(buffer, "\n");
+    return status;
+}
+
+static int write_dotted_section(fr_strbuf *buffer, const cJSON *section, fr_error *err) {
+    append_key(buffer, section->string);
+    fr_strbuf_append(buffer, ".");
+    return write_plain_member(buffer, section->child, err);
+}
+
 static int write_table(fr_strbuf *buffer, const char *path, const cJSON *object,
                        const key_order *order, fr_error *err) {
     size_t capacity = 0;
@@ -263,20 +302,19 @@ static int write_table(fr_strbuf *buffer, const char *path, const cJSON *object,
 
     int status = FR_OK;
     for (int index = 0; index < count && status == FR_OK; index++) {
-        if (is_nested(items[index])) continue;
-        append_key(buffer, items[index]->string);
-        fr_strbuf_append(buffer, " = ");
-        if (cJSON_IsString(items[index])) {
-            append_string_member(buffer, items[index]->valuestring);
-        } else {
-            status = write_value(buffer, items[index], items[index]->string, err);
+        if (!is_nested(items[index])) status = write_plain_member(buffer, items[index], err);
+    }
+    for (int index = 0; index < count && status == FR_OK; index++) {
+        if (is_written_dotted(items, index)) {
+            status = write_dotted_section(buffer, items[index], err);
         }
-        fr_strbuf_append(buffer, "\n");
     }
     for (int pass = 0; pass < 2; pass++) {
         for (int index = 0; index < count && status == FR_OK; index++) {
             int wanted = pass == 0 ? cJSON_IsObject(items[index]) : is_array_of_tables(items[index]);
-            if (wanted) status = write_nested(buffer, path, items[index], err);
+            if (wanted && !is_written_dotted(items, index)) {
+                status = write_nested(buffer, path, items[index], err);
+            }
         }
     }
     free(items);

@@ -3,6 +3,8 @@
 #include "config/manifest.h"
 #include "project/tasks.h"
 
+static char *rendered_usage(char *buffer, size_t size);
+
 static fr_cli_options parse(int argc, const char **argv) {
     fr_cli_options options;
     fr_cli_parse(argc, (char **) argv, &options);
@@ -92,6 +94,37 @@ TEST parses_config_print_with_a_manifest_path(void) {
     fr_cli_options options = parse(4, argv);
     ASSERT_EQ(FR_CLI_CONFIG_PRINT, options.command);
     ASSERT_STR_EQ("other/daukle.toml", options.manifest_path);
+    PASS();
+}
+
+TEST config_print_takes_the_host_it_prints_for(void) {
+    const char *argv[] = { "daukle", "config", "print", "--on", "windows x86_64" };
+    fr_cli_options options = parse(5, argv);
+    ASSERT_EQ(FR_CLI_CONFIG_PRINT, options.command);
+    ASSERT_STR_EQ("windows x86_64", options.on_host);
+    ASSERT(fr_cli_config_option_misused(&options) == NULL);
+    const char *plain[] = { "daukle", "config", "print" };
+    ASSERT(parse(3, plain).on_host == NULL);
+    PASS();
+}
+
+TEST a_host_is_refused_by_every_other_command(void) {
+    const char *check[] = { "daukle", "check", "--on", "windows" };
+    fr_cli_options options = parse(4, check);
+    ASSERT_STR_EQ("--on", fr_cli_config_option_misused(&options));
+    const char *task[] = { "daukle", "--on", "windows", "c:build" };
+    options = parse(4, task);
+    ASSERT_STR_EQ("--on", fr_cli_config_option_misused(&options));
+    const char *nameless[] = { "daukle", "config", "print", "--on" };
+    ASSERT_EQ(FR_CLI_USAGE, parse(4, nameless).command);
+    PASS();
+}
+
+TEST the_usage_says_which_command_takes_a_host(void) {
+    char buffer[4096];
+    const char *usage = rendered_usage(buffer, sizeof buffer);
+    ASSERT(usage != NULL);
+    ASSERT(strstr(usage, "--on <host>, on config print") != NULL);
     PASS();
 }
 
@@ -660,6 +693,9 @@ int main(int argc, char **argv) {
     RUN_TEST(rejects_a_flag_shaped_token_as_another_flags_value);
     RUN_TEST(add_is_no_longer_a_command);
     RUN_TEST(parses_config_print);
+    RUN_TEST(config_print_takes_the_host_it_prints_for);
+    RUN_TEST(a_host_is_refused_by_every_other_command);
+    RUN_TEST(the_usage_says_which_command_takes_a_host);
     RUN_TEST(parses_config_print_with_a_manifest_path);
     RUN_TEST(rejects_config_with_an_unknown_subcommand);
     RUN_TEST(parses_plugin_update_with_a_label);

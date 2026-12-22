@@ -71,6 +71,8 @@ typedef struct {
     const char *compare_new;
     const char *compare_as;
     int compare_json;
+    /* --on, for config print alone: the host the manifest is printed for, or NULL for this one. */
+    const char *on_host;
 } fr_cli_options;
 
 void fr_cli_parse(int argc, char **argv, fr_cli_options *out);
@@ -83,6 +85,9 @@ const char *fr_cli_migrate_option_misused(const fr_cli_options *options);
 
 /* The same for compare's --as and --json. */
 const char *fr_cli_compare_option_misused(const fr_cli_options *options);
+
+/* The same for config print's --on. */
+const char *fr_cli_config_option_misused(const fr_cli_options *options);
 
 /* One row of the help, and the only place a command is described. The short
    usage and `daukle help <command>` are both rendered from this table, so help

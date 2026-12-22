@@ -105,8 +105,10 @@ int fr_sections_check(const cJSON *document, const char *origin, fr_error *err) 
 }
 
 static int describe_into(const fr_section_list *sections, const cJSON *document,
-                         const char *origin, fr_section_report *report, fr_error *err) {
-    if (report == NULL || fr_sections_describe(sections, document, report) == FR_OK) return FR_OK;
+                         const fr_host *host, const char *origin, fr_section_report *report,
+                         fr_error *err) {
+    if (report == NULL) return FR_OK;
+    if (fr_sections_describe(sections, document, host, report) == FR_OK) return FR_OK;
     return out_of_memory(origin, err);
 }
 
@@ -116,7 +118,7 @@ int fr_sections_apply(cJSON *document, const fr_host *host, const char *origin,
     if (fr_sections_check(document, origin, err) != FR_OK) return FR_ERR;
     fr_section_list sections;
     if (fr_sections_collect(document, origin, &sections, err) != FR_OK) return FR_ERR;
-    int status = describe_into(&sections, document, origin, report, err);
+    int status = describe_into(&sections, document, host, origin, report, err);
     if (status == FR_OK) status = fr_sections_merge(&sections, host, origin, err);
     if (status != FR_OK && report != NULL) fr_section_report_free(report);
     fr_section_list_free(&sections);

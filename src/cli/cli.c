@@ -48,6 +48,11 @@ const char *fr_cli_migrate_option_misused(const fr_cli_options *options) {
     return NULL;
 }
 
+const char *fr_cli_config_option_misused(const fr_cli_options *options) {
+    if (options->command == FR_CLI_CONFIG_PRINT || options->command == FR_CLI_USAGE) return NULL;
+    return options->on_host != NULL ? "--on" : NULL;
+}
+
 const char *fr_cli_compare_option_misused(const fr_cli_options *options) {
     if (options->command == FR_CLI_COMPARE || options->command == FR_CLI_USAGE) return NULL;
     if (options->compare_as != NULL) return "--as";
@@ -82,6 +87,7 @@ void fr_cli_parse(int argc, char **argv, fr_cli_options *out) {
     out->compare_new = NULL;
     out->compare_as = NULL;
     out->compare_json = 0;
+    out->on_host = NULL;
 
     const char *words[FR_CLI_MAX_WORDS];
     size_t word_count = 0;
@@ -118,6 +124,8 @@ void fr_cli_parse(int argc, char **argv, fr_cli_options *out) {
             out->compare_as = argv[++index];
         } else if (strcmp(argument, "--json") == 0) {
             out->compare_json = 1;
+        } else if (strcmp(argument, "--on") == 0 && has_value_argument(index, argc, argv)) {
+            out->on_host = argv[++index];
         } else if (strcmp(argument, "--lua-instruction-limit") == 0 && has_value_argument(index, argc, argv)) {
             unsigned long value = 0;
             if (!parse_positive_number(argv[++index], &value) || value > (unsigned long) LONG_MAX) return;
@@ -216,7 +224,14 @@ static const fr_cli_command_doc COMMAND_DOCS[] = {
       "legitimately out of sync, so this is not a precondition for sync, it is the assertion\n"
       "that one has already run." },
     { FR_CLI_CONFIG_PRINT, "config", "config print [manifest]",
-      "print the configuration as daukle resolved it", NULL },
+      "print the configuration as daukle resolved it",
+      "Prints the manifest with the \"on <host>\" sections of this host merged in, then which\n"
+      "sections applied and which did not.\n"
+      "\n"
+      "--on <host> prints it as another host reads it, such as --on windows or --on \"linux\n"
+      "aarch64\"; a part left out is this machine's. It is a view: nothing is built for that\n"
+      "host. A plugin's own keys are checked only where the plugin runs, so this is how a person\n"
+      "sees what another host will be given." },
     { FR_CLI_PLUGIN_UPDATE, "plugin", "plugin update [label]",
       "refetch plugins, ignoring the cache",
       "Without a label this refreshes every plugin. It is the one command that refuses\n"
@@ -350,6 +365,7 @@ void fr_cli_print_usage(FILE *out) {
               width);
     print_row(out, "--resolve", "allow a task to fetch an unpinned url and report its digest",
               width);
+    print_row(out, "--on <host>, on config print", "print what another host reads", width);
     fprintf(out, "\n\"daukle help <command>\" prints what one command does.\n");
 }
 
