@@ -21,6 +21,10 @@ typedef struct {
 
 static lua_source_context *source_context;
 
+int fr_lua_source_is_loading(void) {
+    return source_context != NULL;
+}
+
 static int protected_source_load(lua_State *state) {
     lua_source_context *context = source_context;
     lua_rawgeti(state, LUA_REGISTRYINDEX, context->slot->callback);

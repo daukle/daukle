@@ -1,0 +1,9 @@
+schema = 1
+project = "forebay/basekit"
+version = "5.0.0"
+
+[modules.ir.gradle]
+flags = ["base"]
+"on linux".flags = ["first"]
+"on x86_64".flags = ["second"]
+"on linux, macos".flags = ["third"]

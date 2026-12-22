@@ -1,6 +1,7 @@
 #include "greatest.h"
 #include "config/config_lua.h"
 #include "config/config_toml.h"
+#include "config/host_selector.h"
 #include "config/manifest.h"
 #include "plugin/plugins.h"
 #include "plugin/registry.h"
@@ -333,11 +334,51 @@ TEST an_instance_reads_the_block_of_its_plugin(void) {
     PASS();
 }
 
+/* The block of the one module the renamed producer publishes, as linux x86_64 reads it. */
+static const char *renamed_block(void) {
+    static char answer[512];
+    const char *fixture = "test/fixtures/deps-renamed";
+    fr_host linux_host = { "linux", "x86_64" };
+    fr_manifest manifest;
+    fr_error err;
+    fr_resolved *items = NULL;
+    size_t count = 0;
+    if (read_fixture("test/fixtures/deps-renamed/daukle.toml", &manifest, &err) != FR_OK) {
+        return "no manifest";
+    }
+    fr_registry *registry = with_source_plugin(fixture, "./plugins/renamed.lua");
+    fr_host_set_current(&linux_host);
+    if (fr_resolve_toolchain(&manifest.toolchains[0], &manifest, fixture, registry, &items, &count,
+                             &err) == FR_OK) {
+        const cJSON *flags = cJSON_GetObjectItemCaseSensitive(items[0].block, "flags");
+        const cJSON *seen = cJSON_GetObjectItemCaseSensitive(items[0].block, "seen");
+        char *text = cJSON_PrintUnformatted(flags);
+        snprintf(answer, sizeof answer, "%s %s", text, cJSON_GetStringValue(seen));
+        free(text);
+        fr_resolved_free(items, count);
+    } else {
+        snprintf(answer, sizeof answer, "%s", err.message);
+    }
+    fr_host_set_current(NULL);
+    without_path_source(registry);
+    fr_manifest_free(&manifest);
+    return answer;
+}
+
+/* Lua tables have no order, and each run hashes its keys anew, so one run proves nothing. */
+TEST a_dependency_under_another_name_is_merged_in_the_order_of_its_file(void) {
+    for (int run = 0; run < 20; run++) {
+        ASSERT_STR_EQ("[\"base\",\"first\",\"second\",\"third\"] 1.0", renamed_block());
+    }
+    PASS();
+}
+
 GREATEST_MAIN_DEFS();
 
 int main(int argc, char **argv) {
     GREATEST_MAIN_BEGIN();
     RUN_TEST(hands_the_source_plugin_its_own_state);
+    RUN_TEST(a_dependency_under_another_name_is_merged_in_the_order_of_its_file);
     RUN_TEST(pulls_in_transitive_requires);    RUN_TEST(an_instance_reads_the_block_of_its_plugin);
 
     RUN_TEST(accepts_an_empty_requires_from_a_source_plugin);

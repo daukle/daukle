@@ -156,8 +156,7 @@ int fr_project_parse(const char *text, const char *origin, fr_project *out, fr_e
         return FR_ERR;
     }
 
-    fr_host host = fr_host_current();
-    if (fr_sections_apply(root, &host, origin, NULL, err) != FR_OK) {
+    if (fr_sections_refuse_late(root, origin, err) != FR_OK) {
         cJSON_Delete(root);
         return FR_ERR;
     }

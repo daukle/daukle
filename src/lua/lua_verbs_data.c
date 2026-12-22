@@ -366,6 +366,19 @@ int fr_lua_verb_json_parse(lua_State *state) {
     return 1;
 }
 
+static int describes_a_project(const cJSON *document) {
+    return cJSON_GetObjectItemCaseSensitive(document, "schema") != NULL
+        && cJSON_GetObjectItemCaseSensitive(document, "project") != NULL;
+}
+
+/* @implNote a source may keep a manifest under any name, and once it is a lua table the order its
+   sections stand in is gone, so what a source reads is known by its content as well. */
+static int is_a_manifest(const fr_config_plugin *plugin, const char *file_name,
+                         const cJSON *document) {
+    if (fr_config_names_a_manifest(plugin, file_name)) return 1;
+    return fr_lua_source_is_loading() && describes_a_project(document);
+}
+
 int fr_lua_verb_parse(lua_State *state) {
     const char *text = luaL_checkstring(state, 1);
     const char *file_name = luaL_checkstring(state, 2);
@@ -391,7 +404,7 @@ int fr_lua_verb_parse(lua_State *state) {
         return luaL_error(state, "%s", err.message);
     }
     fr_host host = fr_host_current();
-    if (fr_config_names_a_manifest(plugin, file_name)
+    if (is_a_manifest(plugin, file_name, document)
         && fr_sections_apply(document, &host, file_name, NULL, &err) != FR_OK) {
         cJSON_Delete(document);
         return luaL_error(state, "%s", err.message);

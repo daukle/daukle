@@ -88,6 +88,9 @@ void fr_lua_enter_process_free_callback(const char *phase);
 void fr_lua_leave_process_free_callback(void);
 const char *fr_lua_process_free_callback_phase(void);
 
+/* True only while a source plugin's load is running. */
+int fr_lua_source_is_loading(void);
+
 /* True only while a toolchain's generate callback is running inside
    lua_pcall, so daukle.exec and daukle.tool can refuse there: generation
    must stay a pure function of the manifest, or `daukle check` would run

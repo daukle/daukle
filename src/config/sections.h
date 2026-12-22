@@ -16,7 +16,8 @@ int fr_sections_apply(struct cJSON *document, const fr_host *host, const char *o
 /* Refuses a document whose sections are wrong on any host, whichever host this is. */
 int fr_sections_check(const struct cJSON *document, const char *origin, fr_error *err);
 
-/* Refuses a section written by code that runs after the manifest was merged. */
+/* Refuses a section in a document that has been a lua table: its keys have no order left, and
+   the order of the file decides how sections merge. */
 int fr_sections_refuse_late(const struct cJSON *document, const char *origin, fr_error *err);
 
 /* The section that makes the toolchain instance name differ by host, or NULL when it reads

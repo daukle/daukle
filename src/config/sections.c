@@ -129,8 +129,9 @@ int fr_sections_refuse_late(const cJSON *document, const char *origin, fr_error 
     fr_section_list sections;
     if (fr_sections_collect((cJSON *) document, origin, &sections, err) != FR_OK) return FR_ERR;
     if (sections.count == 0) return FR_OK;
-    fr_error_set(err, "\"%s\": \"%s\" in %s was written by a script, and a section is read only"
-                      " from a manifest that is data: ask daukle.host in the script instead",
+    fr_error_set(err, "\"%s\": \"%s\" in %s comes from a script, and a section is read only from a"
+                      " manifest that is data: ask daukle.host in the script, or read the manifest"
+                      " with daukle.parse",
                  origin, sections.items[0].table->string, sections.items[0].place);
     fr_section_list_free(&sections);
     return FR_ERR;
