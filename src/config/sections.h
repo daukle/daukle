@@ -13,6 +13,10 @@ struct cJSON;
 int fr_sections_apply(struct cJSON *document, const fr_host *host, const char *origin,
                       fr_section_report *report, fr_error *err);
 
+/* NULL, the default, discards what fr_sections_apply has to say of a key that may have been meant
+   as a section. It speaks only when it is asked for a report, so once for each manifest loaded. */
+void fr_sections_set_notice_sink(void (*sink)(const char *message));
+
 /* Refuses a document whose sections are wrong on any host, whichever host this is. */
 int fr_sections_check(const struct cJSON *document, const char *origin, fr_error *err);
 

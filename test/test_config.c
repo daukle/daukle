@@ -285,8 +285,24 @@ TEST a_section_an_overlay_writes_is_refused_by_name(void) {
                        "daukle.config.toolchains.stub[\"on windows\"] = { mode = \"x\" }\n");
     snprintf(message, sizeof message, "%s", tasks_on(path, &WINDOWS));
     fr_test_remove_tree(project_dir);
-    ASSERTm(message, strstr(message, "\"on windows\" in toolchains.stub") != NULL);
+    ASSERTm(message, strstr(message, "daukle.lua\": \"on windows\" in toolchains.stub") != NULL);
     ASSERTm(message, strstr(message, "daukle.host") != NULL);
+    PASS();
+}
+
+TEST a_section_a_pin_file_writes_is_refused_naming_that_file(void) {
+    const char *path = make_project("pinned", "[toolchains.stub]\n");
+    static char message[1024];
+    char directory[600];
+    snprintf(directory, sizeof directory, "%s/daukle", project_dir);
+    fr_test_make_directory(directory);
+    snprintf(directory, sizeof directory, "%s/daukle/stub", project_dir);
+    fr_test_make_directory(directory);
+    write_project_file("daukle/stub/pins.lua",
+                       "daukle.config.toolchains.stub[\"on start\"] = { mode = \"x\" }\n");
+    snprintf(message, sizeof message, "%s", tasks_on(path, &WINDOWS));
+    fr_test_remove_tree(project_dir);
+    ASSERTm(message, strstr(message, "pins.lua\": \"on start\" in toolchains.stub") != NULL);
     PASS();
 }
 
@@ -316,6 +332,7 @@ int main(int argc, char **argv) {
     RUN_TEST(an_overlay_sees_the_merged_manifest_and_overrides_it);
     RUN_TEST(a_committed_file_is_refused_for_an_instance_that_differs_by_host);
     RUN_TEST(a_section_an_overlay_writes_is_refused_by_name);
+    RUN_TEST(a_section_a_pin_file_writes_is_refused_naming_that_file);
     RUN_TEST(a_wrong_section_stops_the_load_naming_the_manifest);
     GREATEST_MAIN_END();
 }

@@ -21,7 +21,13 @@ typedef struct {
 typedef struct {
     fr_section *items;
     size_t count;
+    /* Tables under a key that may have been meant as a section, which nothing merges. */
+    fr_section *suspects;
+    size_t suspect_count;
 } fr_section_list;
+
+/* Room for the right spelling of any key that can be told to be a section. */
+#define FR_SELECTOR_SPELLING_SIZE 128
 
 /* Finds every section in the order they stand, an outer table's before an inner one's, and
    refuses one whose key, place or shape is wrong whatever the host. */

@@ -32,6 +32,16 @@ int fr_host_key_is_selector(const char *key);
 /* Refuses a reserved key the grammar does not read, saying which word is wrong. */
 int fr_host_selector_check(const char *key, fr_error *err);
 
+/* The name of a system or an architecture word is a misspelling or another name of, or NULL. */
+const char *fr_host_nearest_name(const char *word, size_t length);
+
+typedef enum { FR_HOST_KEY_PLAIN, FR_HOST_KEY_MISSPELLED, FR_HOST_KEY_SUSPECT } fr_host_key_kind;
+
+/* Whether key, which is no selector, was meant as one, and its right spelling then: misspelled
+   when only the case of its letters is wrong, and suspect when it joins its words by dashes or
+   underscores, as a name of the project's own may. */
+fr_host_key_kind fr_host_key_meant(const char *key, char *spelling, size_t size);
+
 /* How many facts about host the key names, a system and an architecture being one each, or 0
    when it does not apply there. The most exact of several hosts counts. */
 int fr_host_selector_facts(const char *key, const fr_host *host);

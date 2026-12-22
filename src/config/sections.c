@@ -9,6 +9,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void (*notice_sink)(const char *message);
+
+void fr_sections_set_notice_sink(void (*sink)(const char *message)) {
+    notice_sink = sink;
+}
+
 static int out_of_memory(const char *origin, fr_error *err) {
     fr_error_set(err, "out of memory reading the sections of \"%s\"", origin);
     return FR_ERR;
@@ -104,10 +110,25 @@ int fr_sections_check(const cJSON *document, const char *origin, fr_error *err) 
     return count == 0 ? FR_OK : check_every_host(document, origin, err);
 }
 
+static void tell_of_suspects(const fr_section_list *sections, const char *origin) {
+    if (notice_sink == NULL) return;
+    for (size_t index = 0; index < sections->suspect_count; index++) {
+        const fr_section *suspect = &sections->suspects[index];
+        char spelling[FR_SELECTOR_SPELLING_SIZE];
+        fr_error message;
+        fr_host_key_meant(suspect->table->string, spelling, sizeof spelling);
+        fr_error_set(&message, "\"%s\": \"%s\" in %s is kept as a key of that name. If it was meant"
+                               " for one system, write \"%s\"",
+                     origin, suspect->table->string, suspect->place, spelling);
+        notice_sink(message.message);
+    }
+}
+
 static int describe_into(const fr_section_list *sections, const cJSON *document,
                          const fr_host *host, const char *origin, fr_section_report *report,
                          fr_error *err) {
     if (report == NULL) return FR_OK;
+    tell_of_suspects(sections, origin);
     if (fr_sections_describe(sections, document, host, report) == FR_OK) return FR_OK;
     return out_of_memory(origin, err);
 }
@@ -128,7 +149,10 @@ int fr_sections_apply(cJSON *document, const fr_host *host, const char *origin,
 int fr_sections_refuse_late(const cJSON *document, const char *origin, fr_error *err) {
     fr_section_list sections;
     if (fr_sections_collect((cJSON *) document, origin, &sections, err) != FR_OK) return FR_ERR;
-    if (sections.count == 0) return FR_OK;
+    if (sections.count == 0) {
+        fr_section_list_free(&sections);
+        return FR_OK;
+    }
     fr_error_set(err, "\"%s\": \"%s\" in %s comes from a script, and a section is read only from a"
                       " manifest that is data: ask daukle.host in the script, or read the manifest"
                       " with daukle.parse",

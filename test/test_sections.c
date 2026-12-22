@@ -151,6 +151,63 @@ TEST a_selector_the_grammar_does_not_read_is_refused_by_name(void) {
     PASS();
 }
 
+static const char *nearest(const char *word) {
+    const char *name = fr_host_nearest_name(word, strlen(word));
+    return name == NULL ? "none" : name;
+}
+
+TEST a_word_close_to_a_name_is_answered_with_the_name(void) {
+    ASSERT_STR_EQ("windows", nearest("windos"));
+    ASSERT_STR_EQ("windows", nearest("Windows"));
+    ASSERT_STR_EQ("windows", nearest("win32"));
+    ASSERT_STR_EQ("macos", nearest("darwin"));
+    ASSERT_STR_EQ("macos", nearest("macOS"));
+    ASSERT_STR_EQ("linux", nearest("Linux"));
+    ASSERT_STR_EQ("x86_64", nearest("amd64"));
+    ASSERT_STR_EQ("x86_64", nearest("x86-64"));
+    ASSERT_STR_EQ("aarch64", nearest("arm64"));
+    static const char *const unrelated[] = { "start", "msvc", "gcc", "clang", "mingw", "and", "unix", "" };
+    for (size_t index = 0; index < sizeof unrelated / sizeof *unrelated; index++) {
+        ASSERT_STR_EQ("none", nearest(unrelated[index]));
+    }
+    PASS();
+}
+
+TEST a_refusal_says_first_what_a_newcomer_needs(void) {
+    const char *near_miss = selector_refusal("on windos");
+    ASSERTm(near_miss, strstr(near_miss, "did you mean \"windows\"?") != NULL);
+    ASSERTm(near_miss, strstr(near_miss, "compiler") == NULL);
+    const char *own_key = selector_refusal("on start");
+    const char *reserved = "a key that starts with \"on \" belongs to daukle";
+    ASSERTm(own_key, strncmp(own_key, reserved, strlen(reserved)) == 0);
+    ASSERTm(own_key, strstr(own_key, "\"start\"") != NULL);
+    const char *known = selector_refusal("on linux musl");
+    ASSERTm(known, strstr(known, "belongs to daukle") == NULL);
+    fr_error err;
+    fr_host host;
+    ASSERT_EQ(FR_ERR, fr_host_read("start", &host, &err));
+    ASSERT(strstr(err.message, "belongs to daukle") == NULL);
+    PASS();
+}
+
+TEST a_key_that_was_meant_as_a_section_is_known(void) {
+    char spelling[64];
+    ASSERT_EQ(FR_HOST_KEY_MISSPELLED, fr_host_key_meant("On windows", spelling, sizeof spelling));
+    ASSERT_STR_EQ("on windows", spelling);
+    ASSERT_EQ(FR_HOST_KEY_MISSPELLED,
+              fr_host_key_meant("ON Linux, macOS AARCH64", spelling, sizeof spelling));
+    ASSERT_STR_EQ("on linux, macos aarch64", spelling);
+    ASSERT_EQ(FR_HOST_KEY_SUSPECT, fr_host_key_meant("on-windows", spelling, sizeof spelling));
+    ASSERT_STR_EQ("on windows", spelling);
+    ASSERT_EQ(FR_HOST_KEY_SUSPECT, fr_host_key_meant("on_linux_x86_64", spelling, sizeof spelling));
+    ASSERT_STR_EQ("on linux x86_64", spelling);
+    ASSERT_EQ(FR_HOST_KEY_PLAIN, fr_host_key_meant("on-start", spelling, sizeof spelling));
+    ASSERT_EQ(FR_HOST_KEY_PLAIN, fr_host_key_meant("On start", spelling, sizeof spelling));
+    ASSERT_EQ(FR_HOST_KEY_PLAIN, fr_host_key_meant("only", spelling, sizeof spelling));
+    ASSERT_EQ(FR_HOST_KEY_PLAIN, fr_host_key_meant("on", spelling, sizeof spelling));
+    PASS();
+}
+
 TEST one_host_is_read_with_what_it_leaves_out_taken_from_this_machine(void) {
     fr_error err;
     fr_host host;
@@ -339,6 +396,56 @@ TEST a_mistake_in_any_hosts_section_is_refused_on_every_host(void) {
     PASS();
 }
 
+TEST a_misspelled_section_is_refused_with_the_right_spelling(void) {
+    CHECK_CALL(refuses("[toolchains.stub]\n\"On windows\".l = [1]\n",
+                       "\"On windows\" in toolchains.stub", "write \"on windows\""));
+    CHECK_CALL(refuses("[toolchains.stub]\non.windows.l = [1]\n",
+                       "on.windows in toolchains.stub", "write \"on windows\""));
+    CHECK_CALL(refuses("[toolchains.on.\"linux, macos\".stub]\nl = [1]\n",
+                       "in toolchains", "write \"on linux, macos\""));
+    PASS();
+}
+
+TEST a_setting_that_only_looks_like_a_section_is_kept(void) {
+    const char *text = "[tasks.on-windows]\npartOf = \"build\"\n"
+                       "[toolchains.stub]\n\"on-linux\" = \"run\"\n\"On linux\" = \"label\"\n"
+                       "on = { windows = true, start = { a = 1 } }\n";
+    ASSERT_STR_EQ("accepted", refusal_of(text));
+    PASS();
+}
+
+static char last_notice[1024];
+static int notice_count;
+
+static void record_notice(const char *message) {
+    snprintf(last_notice, sizeof last_notice, "%s", message);
+    notice_count++;
+}
+
+static int notices_of(const char *text) {
+    fr_error err;
+    fr_section_report report;
+    cJSON *document = read_toml(text);
+    notice_count = 0;
+    fr_sections_set_notice_sink(record_notice);
+    if (fr_sections_apply(document, &LINUX, "daukle.toml", &report, &err) == FR_OK) {
+        fr_section_report_free(&report);
+    }
+    fr_sections_set_notice_sink(NULL);
+    cJSON_Delete(document);
+    return notice_count;
+}
+
+TEST a_dashed_key_holding_settings_is_kept_and_told_of(void) {
+    ASSERT_EQ(1, notices_of("[toolchains.stub]\n\"on-windows\".l = [1]\n"));
+    ASSERTm(last_notice, strstr(last_notice, "\"on-windows\" in toolchains.stub") != NULL);
+    ASSERTm(last_notice, strstr(last_notice, "\"on windows\"") != NULL);
+    ASSERT_EQ(0, notices_of("[tasks.on-windows]\npartOf = \"build\"\n"
+                            "[toolchains.on-linux]\nl = 1\n"));
+    ASSERT_EQ(0, notices_of("[toolchains.stub.scripts]\n\"on-windows\" = \"run\"\n"));
+    PASS();
+}
+
 TEST a_section_stands_only_where_a_difference_can_be_built(void) {
     CHECK_CALL(refuses("\"on windows\".project = \"other\"\n", "\"on windows\"", "identity"));
     CHECK_CALL(refuses("[plugins]\n\"on windows\".stub = \"./stub.lua\"\n",
@@ -408,6 +515,9 @@ int main(int argc, char **argv) {
     RUN_TEST(the_grammar_reads_every_host_it_can_name);
     RUN_TEST(a_key_is_reserved_by_its_first_word);
     RUN_TEST(a_selector_the_grammar_does_not_read_is_refused_by_name);
+    RUN_TEST(a_word_close_to_a_name_is_answered_with_the_name);
+    RUN_TEST(a_refusal_says_first_what_a_newcomer_needs);
+    RUN_TEST(a_key_that_was_meant_as_a_section_is_known);
     RUN_TEST(one_host_is_read_with_what_it_leaves_out_taken_from_this_machine);
     RUN_TEST(a_section_is_merged_into_the_table_that_holds_it);
     RUN_TEST(a_section_may_hold_a_list_or_a_whole_instance_the_base_lacks);
@@ -419,6 +529,9 @@ int main(int argc, char **argv) {
     RUN_TEST(equal_facts_setting_one_value_differently_are_refused_on_any_host);
     RUN_TEST(a_section_agreeing_with_the_table_still_contradicts_another);
     RUN_TEST(a_mistake_in_any_hosts_section_is_refused_on_every_host);
+    RUN_TEST(a_misspelled_section_is_refused_with_the_right_spelling);
+    RUN_TEST(a_setting_that_only_looks_like_a_section_is_kept);
+    RUN_TEST(a_dashed_key_holding_settings_is_kept_and_told_of);
     RUN_TEST(a_section_stands_only_where_a_difference_can_be_built);
     RUN_TEST(an_instance_keeps_its_plugin_and_its_directory_on_every_host);
     RUN_TEST(the_report_names_each_table_with_what_applied_and_what_did_not);

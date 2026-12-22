@@ -24,7 +24,7 @@ set(CORE_FILES
     migrate/catalog.c migrate/catalog.h migrate/catalog_entry.c migrate/catalog_internal.h
     migrate/detect.c migrate/detect.h migrate/detect_claims.c migrate/detect_internal.h migrate/detect_walk.c
     config/toml_write.c config/toml_write.h
-    config/host_selector.c config/host_selector.h config/sections.c config/sections.h
+    config/host_selector.c config/host_selector.h config/host_spelling.c config/sections.c config/sections.h
     config/sections_collect.c config/sections_merge.c config/sections_report.c
     config/sections_internal.h
     migrate/result.c migrate/result.h migrate/result_check.c migrate/merge.c migrate/merge.h

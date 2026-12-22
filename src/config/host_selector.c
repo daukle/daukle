@@ -2,6 +2,7 @@
 
 #include "util/error.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static const char SELECTOR_PREFIX[] = "on ";
@@ -73,6 +74,19 @@ static int word_is(text_span word, const char *text) {
     return find_name(&text, 1, word) != NULL;
 }
 
+static void refuse_unknown_word(text_span word, fr_error *err) {
+    char advice[160];
+    const char *nearest = fr_host_nearest_name(word.start, word.length);
+    if (nearest != NULL) {
+        snprintf(advice, sizeof advice, ": did you mean \"%s\"?", nearest);
+    } else {
+        snprintf(advice, sizeof advice, ". A compiler cannot be named: which one builds is known"
+                                        " only after the build is configured");
+    }
+    fr_error_set(err, "\"%.*s\" is not a system (windows, linux, macos) or an architecture"
+                      " (x86_64, aarch64, x86)%s", (int) word.length, word.start, advice);
+}
+
 static int refuse_word(text_span word, const fr_host *before, fr_error *err) {
     int length = (int) word.length;
     if (word.length == 0 || memchr(word.start, ',', word.length) != NULL) {
@@ -87,9 +101,7 @@ static int refuse_word(text_span word, const fr_host *before, fr_error *err) {
                                       : "the C library \"%.*s\" may stand only after linux",
                      length, word.start);
     } else {
-        fr_error_set(err, "\"%.*s\" is not a system (windows, linux, macos) or an architecture"
-                          " (x86_64, aarch64, x86). A compiler cannot be named: which one builds"
-                          " is known only after the build is configured", length, word.start);
+        refuse_unknown_word(word, err);
     }
     return FR_ERR;
 }
@@ -151,11 +163,34 @@ int fr_host_key_is_selector(const char *key) {
     return strncmp(key, SELECTOR_PREFIX, SELECTOR_PREFIX_LENGTH) == 0;
 }
 
+static int names_anything_known(const char *key) {
+    const char *rest = key + SELECTOR_PREFIX_LENGTH;
+    while (*rest != '\0') {
+        size_t length = strcspn(rest, " ,");
+        if (fr_host_nearest_name(rest, length) != NULL) return 1;
+        rest += length;
+        rest += strspn(rest, " ,");
+    }
+    return 0;
+}
+
+/* A key naming no host at all is likely a setting of the project's own, whose author has to hear
+   that the name is taken before hearing what a section may name. */
+static int refuse_selector(const char *key, const fr_error *reason, fr_error *err) {
+    fr_error_set(err, "%s%s", names_anything_known(key) ? ""
+                          : "a key that starts with \"on \" belongs to daukle and names a host, so a"
+                            " setting of your own needs another name: ", reason->message);
+    return FR_ERR;
+}
+
 int fr_host_selector_check(const char *key, fr_error *err) {
     const char *rest = key + SELECTOR_PREFIX_LENGTH;
     while (rest != NULL) {
         fr_host pattern;
-        if (read_host(next_host(&rest), &pattern, err) != FR_OK) return FR_ERR;
+        fr_error reason;
+        if (read_host(next_host(&rest), &pattern, &reason) != FR_OK) {
+            return refuse_selector(key, &reason, err);
+        }
     }
     return FR_OK;
 }

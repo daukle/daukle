@@ -3,6 +3,7 @@
 #include "cli/cli.h"
 #include "config/config.h"
 #include "config/config_lua.h"
+#include "config/sections.h"
 #include "lua/lua_verbs.h"
 #include "lua/luax.h"
 #include "plugin/plugins.h"
@@ -147,6 +148,7 @@ int main(int argc, char **argv) {
     fr_cli_parse(argc, argv, &options);
     fr_lua_set_log_sink(print_lua_log);
     fr_derived_set_notice_sink(print_notice);
+    fr_sections_set_notice_sink(print_notice);
     fr_lua_set_limits(options.instruction_limit, options.memory_limit);
     fr_lua_verbs_set_verbose(options.verbose);
     fr_lua_verbs_set_resolving(options.resolving);

@@ -4,6 +4,7 @@
 #include "util/error.h"
 #include "util/strbuf.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,10 +16,12 @@ typedef struct {
     fr_error *err;
 } collection;
 
-/* Where the walk is: whether a section may stand here, and in which toolchain instance. */
+/* Where the walk is: whether a section may stand here, and in which toolchain instance. The keys
+   of a table holding names, such as tasks, are the project's to choose. */
 typedef struct {
     const char *place;
     int allowed;
+    int holds_names;
     int holds_instances;
     int is_instance;
     const char *instance;
@@ -107,18 +110,48 @@ static int check_instance_keys(const collection *run, const cJSON *section, cons
     return FR_OK;
 }
 
-static int record(collection *run, cJSON *holder, cJSON *section, const position *at) {
-    fr_section_list *found = run->found;
-    fr_section *grown = realloc(found->items, (found->count + 1) * sizeof *grown);
-    if (grown != NULL) found->items = grown;
+static int record(collection *run, fr_section **items, size_t *count, cJSON *holder,
+                  cJSON *section, const position *at) {
+    fr_section *grown = realloc(*items, (*count + 1) * sizeof *grown);
+    if (grown != NULL) *items = grown;
     char *place = grown == NULL ? NULL : fr_manifest_duplicate(at->place);
     if (place == NULL) {
         fr_error_set(run->err, "out of memory reading the sections of \"%s\"", run->origin);
         return FR_ERR;
     }
     fr_section entry = { holder, section, place, at->instance };
-    found->items[found->count++] = entry;
+    (*items)[(*count)++] = entry;
     return FR_OK;
+}
+
+/* on.windows.key reads as a table "on" holding a table "windows". */
+static int refuse_split_key(const collection *run, const cJSON *table, const position *at) {
+    const cJSON *child = NULL;
+    cJSON_ArrayForEach(child, table) {
+        char spelling[FR_SELECTOR_SPELLING_SIZE];
+        fr_error unreadable;
+        int length = snprintf(spelling, sizeof spelling, "on %s", child->string);
+        if (!cJSON_IsObject(child) || length >= (int) sizeof spelling) continue;
+        if (fr_host_selector_check(spelling, &unreadable) != FR_OK) continue;
+        fr_error_set(run->err, "\"%s\": on.%s in %s is two keys and no section: write \"%s\", in"
+                               " quotes, as one key", run->origin, child->string, at->place, spelling);
+        return FR_ERR;
+    }
+    return FR_OK;
+}
+
+static int look_for_near_miss(collection *run, cJSON *holder, cJSON *child, const position *at) {
+    if (!cJSON_IsObject(child)) return FR_OK;
+    if (strcmp(child->string, "on") == 0) return refuse_split_key(run, child, at);
+    char spelling[FR_SELECTOR_SPELLING_SIZE];
+    fr_host_key_kind kind = fr_host_key_meant(child->string, spelling, sizeof spelling);
+    if (kind == FR_HOST_KEY_MISSPELLED) {
+        fr_error_set(run->err, "\"%s\": \"%s\" in %s is no section: write \"%s\"", run->origin,
+                     child->string, at->place, spelling);
+        return FR_ERR;
+    }
+    if (kind == FR_HOST_KEY_PLAIN || at->holds_names) return FR_OK;
+    return record(run, &run->found->suspects, &run->found->suspect_count, holder, child, at);
 }
 
 static int collect_section(collection *run, cJSON *holder, cJSON *section, const position *at) {
@@ -131,7 +164,7 @@ static int collect_section(collection *run, cJSON *holder, cJSON *section, const
     }
     if (check_shape(run, section, at) != FR_OK) return FR_ERR;
     if (at->is_instance && check_instance_keys(run, section, at) != FR_OK) return FR_ERR;
-    return record(run, holder, section, at);
+    return record(run, &run->found->items, &run->found->count, holder, section, at);
 }
 
 static int collect_child(collection *run, cJSON *child, char *place, const position *parent) {
@@ -145,6 +178,7 @@ static int collect_child(collection *run, cJSON *child, char *place, const posit
     at.holds_instances = below_root && strcmp(child->string, "toolchains") == 0;
     at.is_instance = parent->holds_instances;
     if (below_root) at.allowed = allows_sections(child->string);
+    at.holds_names = below_root && at.allowed;
     if (at.is_instance) at.instance = child->string;
     int status = collect_in(run, child, &at);
     free(place);
@@ -153,8 +187,13 @@ static int collect_child(collection *run, cJSON *child, char *place, const posit
 
 static int collect_sections_of(collection *run, cJSON *table, const position *at) {
     for (cJSON *child = table->child; child != NULL; child = child->next) {
-        if (!fr_host_key_is_selector(child->string)) continue;
-        if (collect_section(run, table, child, at) != FR_OK) return FR_ERR;
+        int status = FR_OK;
+        if (fr_host_key_is_selector(child->string)) {
+            status = collect_section(run, table, child, at);
+        } else if (at->allowed) {
+            status = look_for_near_miss(run, table, child, at);
+        }
+        if (status != FR_OK) return FR_ERR;
     }
     return FR_OK;
 }
@@ -177,7 +216,7 @@ int fr_sections_collect(cJSON *document, const char *origin, fr_section_list *ou
     memset(out, 0, sizeof *out);
     if (!cJSON_IsObject(document)) return FR_OK;
     collection run = { origin, out, err };
-    position root = { "", 0, 0, 0, NULL };
+    position root = { "", 0, 0, 0, 0, NULL };
     if (collect_in(&run, document, &root) == FR_OK) return FR_OK;
     fr_section_list_free(out);
     return FR_ERR;
@@ -185,6 +224,10 @@ int fr_sections_collect(cJSON *document, const char *origin, fr_section_list *ou
 
 void fr_section_list_free(fr_section_list *sections) {
     for (size_t index = 0; index < sections->count; index++) free(sections->items[index].place);
+    for (size_t index = 0; index < sections->suspect_count; index++) {
+        free(sections->suspects[index].place);
+    }
     free(sections->items);
+    free(sections->suspects);
     memset(sections, 0, sizeof *sections);
 }

@@ -96,6 +96,26 @@ const fr_config_plugin *fr_config_plugin_for(const fr_registry *registry, const 
     return plugin;
 }
 
+/* Runs one script over *document, which becomes what the script made of it, or NULL with it freed
+   after a failure. A section the script wrote is refused here, while its file is known. */
+static int run_overlay(const fr_config_plugin *plugin, const char *path, const char *directory,
+                       fr_registry *registry, cJSON **document, fr_error *err) {
+    char *text = NULL;
+    cJSON *next = NULL;
+    int status = fr_file_read_text(path, &text, err);
+    if (status == FR_OK) {
+        status = plugin->load(plugin->state, text, path, directory, registry, *document, &next, err);
+    }
+    if (status == FR_OK && fr_sections_refuse_late(next, path, err) != FR_OK) {
+        cJSON_Delete(next);
+        status = FR_ERR;
+    }
+    free(text);
+    cJSON_Delete(*document);
+    *document = status == FR_OK ? next : NULL;
+    return status;
+}
+
 static int apply_overlays(const char *directory, fr_registry *registry,
                           cJSON *document, cJSON **out, fr_error *err) {
     cJSON *current = document;
@@ -114,19 +134,9 @@ static int apply_overlays(const char *directory, fr_registry *registry,
             continue;
         }
 
-        char *text = NULL;
-        if (fr_file_read_text(path, &text, err) != FR_OK) {
-            free(path);
-            cJSON_Delete(current);
-            return FR_ERR;
-        }
-        cJSON *next = NULL;
-        int status = plugin->load(plugin->state, text, path, directory, registry, current, &next, err);
-        free(text);
+        int status = run_overlay(plugin, path, directory, registry, &current, err);
         free(path);
-        cJSON_Delete(current);
         if (status != FR_OK) return FR_ERR;
-        current = next;
     }
     *out = current;
     return FR_OK;
@@ -183,15 +193,9 @@ static int apply_one_pin_file(const char *path, const char *directory, fr_regist
     const fr_config_plugin *plugin = fr_config_plugin_for(registry, path, &not_a_format);
     if (plugin == NULL || !plugin->overlay) return FR_OK;
 
-    char *text = NULL;
-    if (fr_file_read_text(path, &text, err) != FR_OK) return FR_ERR;
-    cJSON *next = NULL;
     fr_lua_env_reads_accumulate(1);
-    int status = plugin->load(plugin->state, text, path, directory, registry, *current, &next, err);
+    int status = run_overlay(plugin, path, directory, registry, current, err);
     fr_lua_env_reads_accumulate(0);
-    free(text);
-    cJSON_Delete(*current);
-    *current = status == FR_OK ? next : NULL;
     return status;
 }
 
@@ -268,10 +272,11 @@ int fr_config_read_document(const fr_config_plugin *plugin, const char *file_pat
     int status = plugin->load(plugin->state, text, file_path, directory, registry, NULL, out, err);
     free(text);
     if (status != FR_OK) return FR_ERR;
-    if (plugin->overlay) return FR_OK;
 
     fr_host host = fr_host_current();
-    if (fr_sections_apply(*out, &host, file_path, report, err) == FR_OK) return FR_OK;
+    status = plugin->overlay ? fr_sections_refuse_late(*out, file_path, err)
+                             : fr_sections_apply(*out, &host, file_path, report, err);
+    if (status == FR_OK) return FR_OK;
     cJSON_Delete(*out);
     *out = NULL;
     return FR_ERR;
@@ -299,14 +304,7 @@ static int extend_document(const fr_config_plugin *plugin, const char *file_path
         && apply_overlays(directory, registry, document, &overlaid, err) != FR_OK) {
         return FR_ERR;
     }
-    cJSON *final = NULL;
-    if (apply_pin_files(directory, registry, overlaid, &final, err) != FR_OK) return FR_ERR;
-    if (fr_sections_refuse_late(final, file_path, err) != FR_OK) {
-        cJSON_Delete(final);
-        return FR_ERR;
-    }
-    *out = final;
-    return FR_OK;
+    return apply_pin_files(directory, registry, overlaid, out, err);
 }
 
 static int load_from_directory(const fr_config_plugin *plugin, const char *file_path,

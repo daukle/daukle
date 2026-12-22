@@ -125,6 +125,18 @@ expect_text("${printed}" "--on: \"windos\" is not a system" "config print --on a
 run_daukle("${sections_dir}" 2 printed tasks --on windows)
 expect_text("${printed}" "--on is an option of \"config print\" alone" "--on given to tasks")
 
+set(suspect_dir "${WORK_DIR}/suspect")
+file(MAKE_DIRECTORY "${suspect_dir}")
+file(WRITE "${suspect_dir}/daukle.toml"
+     "schema = 1\nproject = \"forebay/suspect\"\nversion = \"1.0.0\"\n[modules]\n"
+     "[toolchains.stub]\non-windows.flag = \"x\"\n")
+run_daukle("${suspect_dir}" 0 printed config print)
+string(REGEX MATCHALL "\"on-windows\" in toolchains.stub is kept as a key of that name" told "${printed}")
+list(LENGTH told told_count)
+if(NOT told_count EQUAL 1)
+    message(FATAL_ERROR "check_cli_commands: a dashed section was told of ${told_count} times:\n${printed}")
+endif()
+
 set(sectioned_pin_dir "${WORK_DIR}/sectioned-pin")
 file(MAKE_DIRECTORY "${sectioned_pin_dir}")
 file(WRITE "${sectioned_pin_dir}/daukle.toml"

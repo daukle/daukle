@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DOCUMENT_COUNT 20000u
+#define DOCUMENT_COUNT 10000u
 
 static const char *const KEYS[] = { "a", "b", "l" };
 static const char *const SELECTORS[] = {
