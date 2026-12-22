@@ -312,6 +312,17 @@ TEST equal_facts_setting_one_value_differently_are_refused_on_any_host(void) {
     PASS();
 }
 
+TEST a_section_agreeing_with_the_table_still_contradicts_another(void) {
+    CHECK_CALL(refuses("[toolchains.stub]\nv = 1\n\"on linux\".v = 1\n\"on x86_64\".v = 2\n",
+                       "\"on linux\"", "\"on x86_64\""));
+    CHECK_CALL(refuses("[toolchains.stub]\nv = 1\n\"on x86_64\".v = 2\n\"on linux\".v = 1\n",
+                       "\"on linux\"", "\"on x86_64\""));
+    CHECK_CALL(refuses("[toolchains.stub]\n\"on linux\".v = 1\n\"on linux x86_64\".v = 1\n"
+                       "\"on macos, linux x86_64\".v = 2\n",
+                       "\"on linux x86_64\"", "\"on macos, linux x86_64\""));
+    PASS();
+}
+
 TEST a_mistake_in_any_hosts_section_is_refused_on_every_host(void) {
     CHECK_CALL(refuses("[toolchains.stub]\n\"on windos\".mode = 1\n",
                        "toolchains.stub", "\"windos\""));
@@ -406,6 +417,7 @@ int main(int argc, char **argv) {
     RUN_TEST(a_document_without_a_section_is_left_as_it_was);
     RUN_TEST(a_document_that_is_no_table_holds_no_section);
     RUN_TEST(equal_facts_setting_one_value_differently_are_refused_on_any_host);
+    RUN_TEST(a_section_agreeing_with_the_table_still_contradicts_another);
     RUN_TEST(a_mistake_in_any_hosts_section_is_refused_on_every_host);
     RUN_TEST(a_section_stands_only_where_a_difference_can_be_built);
     RUN_TEST(an_instance_keeps_its_plugin_and_its_directory_on_every_host);

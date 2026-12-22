@@ -38,6 +38,13 @@ static int is_plain(const cJSON *value) {
     return !cJSON_IsObject(value) && !cJSON_IsArray(value);
 }
 
+static written_value *find_written(const merge_run *run, const cJSON *value) {
+    for (size_t index = 0; index < run->written_count; index++) {
+        if (run->written[index].value == value) return &run->written[index];
+    }
+    return NULL;
+}
+
 static int remember_written(merge_run *run, const cJSON *value) {
     written_value *grown = realloc(run->written, (run->written_count + 1) * sizeof *grown);
     if (grown == NULL) return out_of_memory(run);
@@ -46,13 +53,6 @@ static int remember_written(merge_run *run, const cJSON *value) {
     run->written[run->written_count].section = run->section;
     run->written_count++;
     return FR_OK;
-}
-
-static written_value *find_written(const merge_run *run, const cJSON *value) {
-    for (size_t index = 0; index < run->written_count; index++) {
-        if (run->written[index].value == value) return &run->written[index];
-    }
-    return NULL;
 }
 
 static int add_new(merge_run *run, cJSON *into, cJSON *value) {
@@ -72,20 +72,25 @@ static int refuse_conflict(const merge_run *run, const fr_section *earlier, cons
     return FR_ERR;
 }
 
-static int replace_plain(merge_run *run, cJSON *into, cJSON *existing, cJSON *value) {
+static int is_as_exact(const merge_run *run, const fr_section *earlier) {
+    return fr_host_selector_facts(earlier->table->string, run->host) ==
+           fr_host_selector_facts(run->section->table->string, run->host);
+}
+
+/* @implNote a section that repeats the value already there has set it too: forgotten, it would
+   not contradict a later one as exact as itself, and the order of the two would decide. */
+static int set_plain(merge_run *run, cJSON *into, cJSON *existing, cJSON *value) {
     written_value *earlier = find_written(run, existing);
     if (cJSON_Compare(existing, value, 1)) {
         cJSON_Delete(value);
-        return FR_OK;
-    }
-    if (earlier != NULL &&
-        fr_host_selector_facts(earlier->section->table->string, run->host) ==
-            fr_host_selector_facts(run->section->table->string, run->host)) {
+        value = existing;
+    } else if (earlier != NULL && is_as_exact(run, earlier->section)) {
         int status = refuse_conflict(run, earlier->section, value->string);
         cJSON_Delete(value);
         return status;
+    } else {
+        cJSON_ReplaceItemViaPointer(into, existing, value);
     }
-    cJSON_ReplaceItemViaPointer(into, existing, value);
     if (earlier == NULL) return remember_written(run, value);
     earlier->value = value;
     earlier->section = run->section;
@@ -116,7 +121,7 @@ static int merge_value(merge_run *run, cJSON *into, cJSON *value, const char *pl
         }
     }
     if (existing == NULL) return add_new(run, into, value);
-    if (is_plain(existing) && is_plain(value)) return replace_plain(run, into, existing, value);
+    if (is_plain(existing) && is_plain(value)) return set_plain(run, into, existing, value);
 
     int status = FR_OK;
     if (cJSON_IsArray(existing) && cJSON_IsArray(value)) {
