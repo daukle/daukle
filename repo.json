@@ -1,0 +1,9 @@
+{
+  "format": 4,
+  "name": "daukle",
+  "description": "Cross-language package coordinate resolver.",
+  "topics": [
+    "c",
+    "tool"
+  ]
+}
