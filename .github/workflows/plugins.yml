@@ -16,7 +16,7 @@ jobs:
       # change here still satisfies the plugins written against it. Nothing in daukle's own suite
       # covers that: the coverage moved out to these repositories and the report never came back.
       #
-      # The list is every repository whose own test.yml carries extra_repository: daukle/daukle,
+      # The list is every repository whose own test.yml carries this one as its extra_repository,
       # read off the forge rather than remembered. It had drifted to seven while twelve build
       # daukle, so node, maven, lifecycle and guide sat outside the nightly signal.
       #
