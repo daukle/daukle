@@ -1,0 +1,13 @@
+{
+  "jobs": {
+    "readme": {
+      "on": {
+        "manual": true
+      },
+      "use": "readme",
+      "with": {
+        "repository": "daukle/daukle"
+      }
+    }
+  }
+}

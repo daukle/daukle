@@ -1,4 +1,4 @@
-# Written by naula ci write from ci.json. Change that file, not this one.
+# Written by naula ci write from ci.json and the workflows beside it. Change those, not this file.
 name: 'readme'
 on:
   workflow_dispatch:
@@ -23,7 +23,7 @@ jobs:
       - name: Fetch naula
         env:
           TOKEN: ${{ github.token }}
-          NAULA_COMMIT: '22df427e8859a6b6380b928bb471b3c5f4737050'
+          NAULA_COMMIT: '776f7425222f552c2ffe655264897df779afb941'
         run: |
           token=$TOKEN
           unset TOKEN
@@ -89,7 +89,7 @@ jobs:
       - name: Fetch naula
         env:
           TOKEN: ${{ github.token }}
-          NAULA_COMMIT: '22df427e8859a6b6380b928bb471b3c5f4737050'
+          NAULA_COMMIT: '776f7425222f552c2ffe655264897df779afb941'
         run: |
           token=$TOKEN
           unset TOKEN

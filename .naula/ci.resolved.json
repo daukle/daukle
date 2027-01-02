@@ -1,16 +1,7 @@
 {
   "format": 1,
-  "from": "6fa7c00c366f868fc257762d7692e1a1ec21fddbe1ec45d86f41abc914edb8f1",
+  "from": "46eff8843c689340c76eb28952f360a34b5fe52cd49da1de86330f11af963ed4",
   "jobs": {
-    "line-endings": {
-      "run": [
-        ["sh","-c","git ls-files --eol | node \"$1\" --exempt \"$2\"","sh",{"source":".github/actions/check-line-endings/check.ts"},""]
-      ],
-      "minutes": 5,
-      "tools": {
-        "node": "24.23.0"
-      }
-    },
     "readme": {
       "run": [
         ["node",{"source":".github/actions/generate-readme/generate-readme.ts"},"--offline","--repository","daukle/daukle","--output","README.md"]
@@ -19,6 +10,15 @@
         "README.md"
       ],
       "minutes": 10,
+      "tools": {
+        "node": "24.23.0"
+      }
+    },
+    "line-endings": {
+      "run": [
+        ["sh","-c","git ls-files --eol | node \"$1\" --exempt \"$2\"","sh",{"source":".github/actions/check-line-endings/check.ts"},""]
+      ],
+      "minutes": 5,
       "tools": {
         "node": "24.23.0"
       }
