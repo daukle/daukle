@@ -1,7 +1,7 @@
 #!/bin/sh
 # The only example harness in the organization. Every repository that runs
-# examples already clones core into .daukle to build the daukle it tests
-# against, so this script arrives with that binary and matches its revision.
+# examples builds the daukle it tests against from a checkout of core, and runs
+# the script of that checkout, so the two are of one revision.
 #
 # An example asserts through its own ABOUT.md: a fenced console block whose
 # "$ " lines are commands and whose remaining lines must appear in the output.
@@ -15,15 +15,12 @@ work="$root/test/.work-examples"
 
 daukle=${DAUKLE:-}
 if [ -z "$daukle" ]; then
+  core=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
   for candidate in \
-    "$root/.daukle/build/daukle" \
-    "$root/.daukle/build/daukle.exe" \
-    "$root/.daukle/build/Release/daukle.exe" \
-    "$root/.daukle/build/Debug/daukle.exe" \
-    "$root/build/daukle" \
-    "$root/build/daukle.exe" \
-    "$root/build/Release/daukle.exe" \
-    "$root/build/Debug/daukle.exe"
+    "$core/build/daukle" \
+    "$core/build/daukle.exe" \
+    "$core/build/Release/daukle.exe" \
+    "$core/build/Debug/daukle.exe"
   do
     [ -x "$candidate" ] && daukle=$candidate && break
   done
@@ -156,7 +153,7 @@ run_example() {
   fi
 
   if [ -z "$daukle" ] || [ ! -x "$daukle" ]; then
-    fail "$name" "no daukle binary: set DAUKLE, or check daukle/daukle out into .daukle and build it"
+    fail "$name" "no daukle binary: set DAUKLE, or build the checkout this script is of"
     return
   fi
 

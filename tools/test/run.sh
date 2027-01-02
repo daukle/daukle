@@ -8,26 +8,9 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 harness="$here/../run-examples.sh"
 work="$here/.work"
 
-# Each fixture is handed a throwaway root, so the harness's own discovery looks
-# under that root and never finds the binary this repository just built. The
-# search belongs here, where the repository root is known, which is what keeps
-# CI's post_test to one platform-independent line.
-if [ -z "${DAUKLE:-}" ]; then
-  repository=$(CDPATH= cd -- "$here/../.." && pwd)
-  for candidate in \
-    "$repository/build/daukle" \
-    "$repository/build/daukle.exe" \
-    "$repository/build/Release/daukle.exe" \
-    "$repository/build/Debug/daukle.exe"
-  do
-    [ -x "$candidate" ] && DAUKLE=$candidate && export DAUKLE && break
-  done
-fi
-
 # Each fixture is run from a throwaway root, so a RELATIVE DAUKLE resolves
 # against the wrong directory and every case fails at once, looking like a
-# broken harness rather than a mistyped variable. The discovery above already
-# produces an absolute path; this is for the one a caller supplies.
+# broken harness rather than a mistyped variable.
 case ${DAUKLE:-} in
   ""|/*|[A-Za-z]:[/\\]*) ;;
   *) DAUKLE=$(CDPATH= cd -- "$(dirname -- "$DAUKLE")" && pwd)/$(basename -- "$DAUKLE")
